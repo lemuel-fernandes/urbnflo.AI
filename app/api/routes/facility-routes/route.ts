@@ -1,17 +1,13 @@
 import { NextResponse } from 'next/server'
-import { db, ensureDatabase } from '@/lib/db'
-import { facility } from '@/lib/db/schema'
-import { toFacility } from '@/lib/serialize'
+import { discoverFacilities, VALID_KINDS } from '@/lib/facilities'
 import { haversineKm } from '@/lib/services'
 import { rankFacilitiesByDriveTime, type FacilityRouteEstimate } from '@/lib/traffic-model'
 import type { FacilityKind, LatLon } from '@/lib/types'
 
-const VALID_KINDS: FacilityKind[] = ['hospital', 'fire-station', 'police-station']
-
 /**
  * Staff endpoint: given the responder's position, return the DRIVE time and
  * distance to every nearest hospital / fire station / police station
- * (ranked by drive time, not straight line).
+ * (ranked by drive time, not straight line), including contact details.
  */
 export async function GET(request: Request) {
   const url = new URL(request.url)
@@ -29,18 +25,29 @@ export async function GET(request: Request) {
 
   const effectiveKinds = kinds.length > 0 ? kinds : [...VALID_KINDS]
 
-  await ensureDatabase()
-  const rows = await db.select().from(facility)
-  const candidates = rows
-    .filter((row) => effectiveKinds.includes(row.kind as FacilityKind))
-    .map((row) => {
-      const f = toFacility(row)
-      return { id: f.id, kind: f.kind as string, name: f.name, lat: f.lat, lon: f.lon }
-    })
+  const { facilities } = await discoverFacilities(origin, effectiveKinds)
+  const candidates = facilities
     .filter((f) => haversineKm(origin, f) <= 30)
-    .slice(0, 10)
+    .sort((a, b) => haversineKm(origin, a) - haversineKm(origin, b))
+    .slice(0, 12)
+    .map((f) => ({
+      id: f.id,
+      kind: f.kind as string,
+      name: f.name,
+      lat: f.lat,
+      lon: f.lon,
+      phone: f.phone,
+      address: f.address,
+    }))
 
-  const estimates: FacilityRouteEstimate[] = await rankFacilitiesByDriveTime(origin, candidates, 8)
+  const ranked = await rankFacilitiesByDriveTime(origin, candidates, 10)
+
+  // Attach the contact details back onto the ranked results.
+  const estimates: (FacilityRouteEstimate & { phone: string | null; address: string | null })[] = ranked.map((r) => ({
+    ...r,
+    phone: candidates.find((c) => c.id === r.facilityId)?.phone ?? null,
+    address: candidates.find((c) => c.id === r.facilityId)?.address ?? null,
+  }))
 
   return NextResponse.json(
     {

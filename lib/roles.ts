@@ -1,6 +1,7 @@
 import { headers } from 'next/headers'
 import { redirect } from 'next/navigation'
 import { auth } from '@/lib/auth'
+import { isDatabaseReachable, markDatabaseUnreachable } from '@/lib/db'
 
 export type Role = 'admin' | 'traffic-operator' | 'service-staff' | 'public-user'
 
@@ -19,9 +20,29 @@ export function isStaff(role: string | null | undefined): boolean {
   return role === 'admin' || role === 'traffic-operator' || role === 'service-staff'
 }
 
+/**
+ * Session lookup that never throws. A database outage is treated as "signed
+ * out" so the user gets the sign-in screen instead of a 500 page.
+ */
+export async function optionalSession() {
+  // Read the request headers first: this marks every session-aware route as
+  // dynamic. Doing it after the reachability check would let a build without a
+  // database prerender authenticated pages as static redirects.
+  const requestHeaders = await headers()
+  // A database outage is treated as "signed out" without invoking Better Auth,
+  // whose driver-level failures escape as uncaught exceptions.
+  if (!(await isDatabaseReachable())) return null
+  try {
+    return await auth.api.getSession({ headers: requestHeaders })
+  } catch {
+    markDatabaseUnreachable()
+    return null
+  }
+}
+
 /** Authenticated session or redirect to sign-in. */
 export async function requireSession() {
-  const session = await auth.api.getSession({ headers: await headers() })
+  const session = await optionalSession()
   if (!session?.user) redirect('/sign-in')
   return session
 }

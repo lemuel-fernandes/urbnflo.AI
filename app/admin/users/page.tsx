@@ -1,7 +1,7 @@
 import { UserAccessManager } from '@/components/dashboard/user-access'
 import { requireRole } from '@/lib/roles'
 
-export const metadata = { title: 'UrbanFlow AI — User Access' }
+export const metadata = { title: 'UrbanFlow AI: User Access' }
 
 export default async function AdminUsersPage() {
   const { session } = await requireRole('admin')

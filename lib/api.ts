@@ -1,4 +1,4 @@
-import { db } from '@/lib/db'
+import { db, isDatabaseReachable, markDatabaseUnreachable } from '@/lib/db'
 import { auditLog } from '@/lib/db/schema'
 import { auth } from '@/lib/auth'
 
@@ -11,11 +11,14 @@ export type ApiUser = {
 
 /** Returns the caller's session user for API route guards (null when signed out). */
 export async function getApiUser(request: Request): Promise<ApiUser> {
+  // Skip Better Auth while the database is down; see isDatabaseReachable.
+  if (!(await isDatabaseReachable())) return null
   try {
     const session = await auth.api.getSession({ headers: request.headers })
     if (!session?.user) return null
     return { id: session.user.id, name: session.user.name, email: session.user.email, role: session.user.role }
   } catch {
+    markDatabaseUnreachable()
     return null
   }
 }

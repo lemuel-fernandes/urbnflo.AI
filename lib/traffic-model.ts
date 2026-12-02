@@ -10,12 +10,15 @@
  */
 import { haversineKm, osrmRouteLeg } from '@/lib/services'
 import type { LatLon } from '@/lib/services'
+import { historicalCongestion, levelFor, type CongestionLevel } from '@/lib/traffic-profile'
+
+// The time-of-day profile lives in lib/traffic-profile.ts so the ML feature
+// encoder and this rule-based model share one curve.
+export { historicalCongestion, levelFor, type CongestionLevel }
 
 // ---------------------------------------------------------------------------
 // Historical congestion model
 // ---------------------------------------------------------------------------
-
-export type CongestionLevel = 'free' | 'light' | 'moderate' | 'heavy' | 'severe'
 
 export type JunctionPrediction = {
   junctionId: string
@@ -39,41 +42,8 @@ export type EdgePrediction = {
   delaySeconds: number
 }
 
-/**
- * Hour-of-day congestion multipliers modelled on Bangalore's traffic patterns
- * (morning peak ~9am, evening peak ~6:30pm, quiet overnight). Index = hour.
- */
-const HISTORICAL_PROFILE = [
-  0.30, 0.22, 0.16, 0.12, 0.15, 0.28, 0.52, 0.78, 0.94, 1.00, 0.88, 0.74,
-  0.70, 0.72, 0.70, 0.68, 0.76, 0.90, 1.00, 0.96, 0.82, 0.68, 0.52, 0.38,
-] as const
-
 /** Base seconds to cross a signalised junction at free flow. */
 const BASE_CROSS_SECONDS = 14
-
-export function historicalCongestion(date = new Date()): { index: number; label: string } {
-  const hour = date.getHours() + date.getMinutes() / 60
-  const i0 = Math.floor(hour) % 24
-  const i1 = (i0 + 1) % 24
-  const frac = hour - Math.floor(hour)
-  // Linear interpolation between hourly samples keeps the curve smooth.
-  const index = HISTORICAL_PROFILE[i0] * (1 - frac) + HISTORICAL_PROFILE[i1] * frac
-  const label =
-    hour >= 8.5 && hour <= 11 ? 'Morning peak'
-      : hour >= 16.5 && hour <= 20 ? 'Evening peak'
-        : hour >= 12 && hour < 16.5 ? 'Midday flow'
-          : hour >= 20 || hour < 5 ? 'Late-night flow'
-            : 'Early build-up'
-  return { index, label }
-}
-
-export function levelFor(index: number): CongestionLevel {
-  if (index >= 0.85) return 'severe'
-  if (index >= 0.6) return 'heavy'
-  if (index >= 0.35) return 'moderate'
-  if (index >= 0.15) return 'light'
-  return 'free'
-}
 
 export type JunctionInput = {
   id: string
@@ -172,7 +142,7 @@ export type ShortestPathResult = {
   cumulativeMinutes: number[]
 }
 
-const AVG_CITY_SPEED_KMH = 26 // typical Bangalore arterial speed
+export const AVG_CITY_SPEED_KMH = 26 // typical Bangalore arterial speed
 
 export function buildGraph(
   nodes: GraphNode[],

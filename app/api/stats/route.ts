@@ -1,60 +1,58 @@
 import { NextResponse } from 'next/server'
 import { gte, sql } from 'drizzle-orm'
-import { db, ensureDatabase } from '@/lib/db'
-import { auditLog, incident, junction, vehicle } from '@/lib/db/schema'
-import { fetchTrafficFlow, hasTomTom, simulatedTrafficFlow } from '@/lib/services'
+import { db } from '@/lib/db'
+import { auditLog } from '@/lib/db/schema'
+import { cityFlowIndex, loadCityState } from '@/lib/city-state'
 
+/**
+ * City-wide KPIs for the command-center headers.
+ *
+ * Every number comes from the live city state: PostgreSQL when reachable, the
+ * shipped catalog otherwise (with `source` + `warning` telling the UI which).
+ * The flow feed is TomTom when keyed and a documented simulation when not.
+ */
 export async function GET() {
-  await ensureDatabase()
+  const [state, flow] = await Promise.all([loadCityState(), cityFlowIndex()])
 
-  const [incidentsRows, vehicleRows, junctionRows] = await Promise.all([
-    db.select({ status: incident.status }).from(incident),
-    db.select({ status: vehicle.status, type: vehicle.type, crew: vehicle.crew }).from(vehicle),
-    db.select({ status: junction.status }).from(junction),
-  ])
-
-  const openIncidents = incidentsRows.filter((r) => r.status !== 'resolved').length
-  const criticalIncidents = incidentsRows.filter((r) => r.status === 'dispatched').length
-
-  const [{ count: audit24h }] = await db
-    .select({ count: sql<number>`count(*)::int` })
-    .from(auditLog)
-    .where(gte(auditLog.createdAt, new Date(Date.now() - 24 * 60 * 60 * 1000)))
-
-  const flow = hasTomTom() ? await fetchTrafficFlow({ lat: 12.9352, lon: 77.6412 }) : simulatedTrafficFlow()
-
-  const fleet = {
-    total: vehicleRows.length,
-    available: vehicleRows.filter((v) => v.status === 'available').length,
-    enRoute: vehicleRows.filter((v) => v.status === 'en-route').length,
-    maintenance: vehicleRows.filter((v) => v.status === 'maintenance').length,
-    ambulances: vehicleRows.filter((v) => v.type === 'ambulance').length,
-    fireEngines: vehicleRows.filter((v) => v.type === 'fire-engine').length,
-    patrol: vehicleRows.filter((v) => v.type === 'patrol').length,
-    crewOnDuty: vehicleRows.filter((v) => v.status !== 'maintenance').reduce((sum, v) => sum + v.crew, 0),
+  let audit24h = 0
+  try {
+    const [{ count }] = await db
+      .select({ count: sql<number>`count(*)::int` })
+      .from(auditLog)
+      .where(gte(auditLog.createdAt, new Date(Date.now() - 24 * 60 * 60 * 1000)))
+    audit24h = count
+  } catch {
+    // Audit log lives only in PostgreSQL — the KPI panel shows 0 in demo mode.
+    audit24h = 0
   }
+
+  const congestionPct =
+    flow.index != null ? Math.max(0, Math.min(100, Math.round(flow.index * 100))) : 0
 
   return NextResponse.json(
     {
       traffic: {
-        currentSpeedKph: flow?.currentSpeedKph ?? 28,
-        freeFlowSpeedKph: flow?.freeFlowSpeedKph ?? 55,
-        live: flow?.live ?? false,
-        congestionPct: Math.max(0, Math.min(100, Math.round((1 - (flow?.currentSpeedKph ?? 28) / (flow?.freeFlowSpeedKph ?? 55)) * 100))),
+        currentSpeedKph: flow.speedKph ?? 0,
+        freeFlowSpeedKph: flow.freeFlowKph ?? 0,
+        live: flow.live,
+        source: flow.source,
+        congestionPct,
       },
       incidents: {
-        open: openIncidents,
-        resolved: incidentsRows.filter((r) => r.status === 'resolved').length,
-        critical: criticalIncidents,
+        open: state.incidents.filter((incident) => incident.status !== 'resolved').length,
+        resolved: state.incidents.filter((incident) => incident.status === 'resolved').length,
+        critical: state.incidents.filter((incident) => incident.status === 'dispatched').length,
       },
-      fleet,
+      fleet: state.fleet,
       junctions: {
-        total: junctionRows.length,
-        online: junctionRows.filter((j) => j.status === 'online').length,
-        degraded: junctionRows.filter((j) => j.status === 'degraded').length,
-        offline: junctionRows.filter((j) => j.status === 'offline').length,
+        total: state.junctions.length,
+        online: state.junctions.filter((junction) => junction.status === 'online').length,
+        degraded: state.junctions.filter((junction) => junction.status === 'degraded').length,
+        offline: state.junctions.filter((junction) => junction.status === 'offline').length,
       },
       audit24h,
+      source: state.source,
+      warning: state.warning,
       updatedAt: new Date().toISOString(),
     },
     { headers: { 'Cache-Control': 'no-store' } },

@@ -1,17 +1,31 @@
 'use client'
 
-import { useCallback, useEffect, useMemo, useState } from 'react'
-import { AlertTriangle, Ambulance, Flame, Hospital, Loader2, LocateFixed, MapPin, Navigation, Phone, Plus, Shield, ShieldAlert, Siren, Timer } from 'lucide-react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import {
+  AlertTriangle,
+  Ambulance,
+  CheckCircle2,
+  Flame,
+  Hospital,
+  Loader2,
+  LocateFixed,
+  MapPin,
+  Navigation,
+  Phone,
+  Plus,
+  ShieldAlert,
+  Siren,
+  Square,
+  Timer,
+} from 'lucide-react'
 import { DashboardShell } from '@/components/dashboard/shell'
+import { EmergencyContacts, KIND_META } from '@/components/dashboard/emergency-contacts'
+import { IncidentReportForm } from '@/components/dashboard/incident-report-form'
 import { Metric, Notice, PageIntro, StatusBadge } from '@/components/dashboard/ui'
 import { UrbanFlowMap, type MapMarker } from '@/components/map/urbanflow-map'
+import { useLiveNavigation } from '@/lib/use-live-navigation'
+import { googleMapsRouteUrl } from '@/lib/navigation'
 import type { FacilityKind, IncidentRecord, NearbyFacility, Role } from '@/lib/types'
-
-const KIND_META: Record<FacilityKind, { label: string; color: string; icon: typeof MapPin }> = {
-  hospital: { label: 'Hospitals', color: '#38bdf8', icon: Shield },
-  'fire-station': { label: 'Fire stations', color: '#fb5b55', icon: Flame },
-  'police-station': { label: 'Police stations', color: '#f6b94c', icon: ShieldAlert },
-}
 
 export function ServiceDashboard({ userName }: { userName: string }) {
   return (
@@ -29,6 +43,8 @@ type DriveTimeResult = {
   lon: number
   distanceKm: number
   durationMinutes: number
+  phone?: string | null
+  address?: string | null
   source: 'osrm' | 'estimate'
 }
 
@@ -39,27 +55,28 @@ type RouteTarget = {
   facilityName?: string
   lat: number
   lon: number
+  phone?: string | null
 }
 
-type RouteState = { summary: string; destinationName: string } | null
+type RouteState = { summary: string; destinationName: string; destination: { lat: number; lon: number }; geometry: [number, number][] } | null
 
 function ServiceBody({ userName }: { userName: string }) {
   const [kinds, setKinds] = useState<FacilityKind[]>(['hospital', 'fire-station', 'police-station'])
   const [origin, setOrigin] = useState<{ lat: number; lon: number } | null>(null)
   const [locating, setLocating] = useState(false)
-  const [locationError, setLocationError] = useState('')
   const [nearby, setNearby] = useState<NearbyFacility[]>([])
   const [nearbyLoading, setNearbyLoading] = useState(false)
   const [driveTimes, setDriveTimes] = useState<DriveTimeResult[]>([])
   const [driveTimesLoading, setDriveTimesLoading] = useState(false)
   const [route, setRoute] = useState<RouteState>(null)
-  const [routeGeometry, setRouteGeometry] = useState<[number, number][]>([])
   const [selected, setSelected] = useState<RouteTarget | null>(null)
   const [routing, setRouting] = useState(false)
   const [incidents, setIncidents] = useState<IncidentRecord[]>([])
   const [openReport, setOpenReport] = useState(false)
   const [notice, setNotice] = useState('')
   const [error, setError] = useState('')
+  const nav = useLiveNavigation()
+  const offRouteHandledRef = useRef(false)
 
   const loadIncidents = useCallback(async () => {
     try {
@@ -89,7 +106,6 @@ function ServiceBody({ userName }: { userName: string }) {
     }
   }, [])
 
-  // Drive-time ranking for every nearest facility (staff shortest-path panel).
   const loadDriveTimes = useCallback(async (point: { lat: number; lon: number }, filters: FacilityKind[]) => {
     setDriveTimesLoading(true)
     try {
@@ -111,7 +127,6 @@ function ServiceBody({ userName }: { userName: string }) {
   }, [origin, kinds, loadNearby, loadDriveTimes])
 
   function requestLocation() {
-    setLocationError('')
     setLocating(true)
     if (!navigator.geolocation) {
       fallbackToCityCenter('This browser does not support geolocation. Showing results around city center.')
@@ -122,7 +137,7 @@ function ServiceBody({ userName }: { userName: string }) {
         setOrigin({ lat: position.coords.latitude, lon: position.coords.longitude })
         setLocating(false)
       },
-      () => fallbackToCityCenter('Location permission denied — using Bangalore city center instead.'),
+      () => fallbackToCityCenter('Location permission denied: using Bangalore city center instead.'),
       { enableHighAccuracy: true, timeout: 8000 },
     )
   }
@@ -133,18 +148,28 @@ function ServiceBody({ userName }: { userName: string }) {
     setLocationError(message)
   }
 
-  async function routeTo(target: RouteTarget) {
+  function setLocationError(message: string) {
+    setError(message)
+    setTimeout(() => setError(''), 6000)
+  }
+
+  async function startNavigation(target: RouteTarget) {
+    if (!origin) {
+      requestLocation()
+      return
+    }
     setSelected(target)
-    setRouting(true)
     setNotice('')
     setError('')
-    setRouteGeometry([])
+    setRouting(true)
     try {
       const params = new URLSearchParams({
         start: 'Current location',
         end: target.name,
-        lat: String(origin?.lat ?? 12.9352),
-        lon: String(origin?.lon ?? 77.6412),
+        lat: String(origin.lat),
+        lon: String(origin.lon),
+        endLat: String(target.lat),
+        endLon: String(target.lon),
       })
       const response = await fetch(`/api/routes/optimize?${params}`, { cache: 'no-store' })
       const data = await response.json()
@@ -152,15 +177,71 @@ function ServiceBody({ userName }: { userName: string }) {
         setError(data.error ?? 'Routing failed. Try again.')
         return
       }
-      setRoute({ summary: data.summary, destinationName: target.name })
-      const bestGeometry = data.best?.geometry ?? data.direct?.geometry
-      if (Array.isArray(bestGeometry) && bestGeometry.length > 1) setRouteGeometry(bestGeometry)
+      // Navigate along whichever route is actually faster (the junction-graph
+      // "best path" can detour when junctions are sparse).
+      const best = data.best as { geometry?: [number, number][]; durationMinutes?: number } | undefined
+      const direct = data.direct as { geometry?: [number, number][]; durationMinutes?: number } | undefined
+      const bestGeometry = best && Array.isArray(best.geometry) && best.geometry.length > 1 ? best.geometry : null
+      const directGeometry = direct && Array.isArray(direct.geometry) && direct.geometry.length > 1 ? direct.geometry : null
+      const useDirect = directGeometry != null && (bestGeometry == null || (direct?.durationMinutes ?? 999) <= (best?.durationMinutes ?? 0))
+      const geometry = useDirect ? directGeometry! : bestGeometry!
+      const plannedMinutes = useDirect ? (direct?.durationMinutes ?? null) : (best?.durationMinutes ?? null)
+      if (geometry.length < 2) {
+        setError('No usable route geometry was returned.')
+        return
+      }
+      const destination = { lat: target.lat, lon: target.lon }
+      setRoute({ summary: data.summary, destinationName: target.name, destination, geometry })
+      offRouteHandledRef.current = false
+      nav.start(geometry, destination, { plannedMinutes })
     } catch {
       setError('Routing service is temporarily unavailable.')
     } finally {
       setRouting(false)
     }
   }
+
+  // Auto re-route when GPS drifts off the planned path.
+  useEffect(() => {
+    if (nav.offRoute && route && origin && !offRouteHandledRef.current) {
+      offRouteHandledRef.current = true
+      setNotice('You went off the planned route: recalculating…')
+      void (async () => {
+        try {
+          const params = new URLSearchParams({
+            start: 'Current location',
+            end: route.destinationName,
+            lat: String(nav.position?.lat ?? origin.lat),
+            lon: String(nav.position?.lon ?? origin.lon),
+            endLat: String(route.destination.lat),
+            endLon: String(route.destination.lon),
+          })
+          const response = await fetch(`/api/routes/optimize?${params}`, { cache: 'no-store' })
+          const data = await response.json()
+          if (response.ok) {
+            const best = data.best as { geometry?: [number, number][]; durationMinutes?: number } | undefined
+            const direct = data.direct as { geometry?: [number, number][]; durationMinutes?: number } | undefined
+            const bestGeometry = best && Array.isArray(best.geometry) && best.geometry.length > 1 ? best.geometry : null
+            const directGeometry = direct && Array.isArray(direct.geometry) && direct.geometry.length > 1 ? direct.geometry : null
+            const useDirect = directGeometry != null && (bestGeometry == null || (direct?.durationMinutes ?? 999) <= (best?.durationMinutes ?? 0))
+            const geometry = useDirect ? directGeometry! : bestGeometry!
+            const plannedMinutes = useDirect ? (direct?.durationMinutes ?? null) : (best?.durationMinutes ?? null)
+            if (geometry.length > 1) {
+              setRoute({ summary: data.summary, destinationName: route.destinationName, destination: route.destination, geometry })
+              nav.updateRoute(geometry, route.destination, { plannedMinutes })
+              setNotice('New route ready: following your live position.')
+            }
+          }
+        } catch {
+          // keep old route
+        } finally {
+          setTimeout(() => { offRouteHandledRef.current = false }, 30000)
+          setTimeout(() => setNotice(''), 6000)
+        }
+      })()
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [nav.offRoute])
 
   async function dispatchToIncident(incident: IncidentRecord) {
     setNotice('')
@@ -179,17 +260,7 @@ function ServiceBody({ userName }: { userName: string }) {
       setIncidents((prev) => prev.map((i) => (i.id === incident.id ? data.incident : i)))
       setNotice(`You are marked as responding to "${data.incident.title}".`)
       if (origin) {
-        const params = new URLSearchParams({
-          start: 'Current location',
-          end: data.incident.address ?? 'Bangalore',
-          lat: String(origin.lat),
-          lon: String(origin.lon),
-        })
-        const routeResponse = await fetch(`/api/routes/optimize?${params}`, { cache: 'no-store' })
-        const routeData = await routeResponse.json()
-        setRoute({ summary: routeData.summary ?? `Responding to ${data.incident.title}.`, destinationName: data.incident.title })
-        const bestGeometry = routeData.best?.geometry ?? routeData.direct?.geometry
-        if (Array.isArray(bestGeometry) && bestGeometry.length > 1) setRouteGeometry(bestGeometry)
+        await startNavigation({ name: data.incident.title, lat: data.incident.lat, lon: data.incident.lon })
       }
     } catch {
       setError('Network error while dispatching.')
@@ -202,24 +273,37 @@ function ServiceBody({ userName }: { userName: string }) {
       lng: n.facility.lon,
       lat: n.facility.lat,
       color: KIND_META[n.facility.kind]?.color ?? '#42d6a0',
-      label: `${n.facility.name} · ${n.distanceKm} km ${n.bearing}`,
+      label: n.facility.name,
       kind: 'facility',
+      popupHtml:
+        `<div class="uf-sub">${n.distanceKm} km ${n.bearing}${n.facility.address ? ` · ${n.facility.address}` : ''}</div>` +
+        (n.facility.phone
+          ? `<a class="uf-call" href="tel:${n.facility.phone.replace(/\s+/g, '')}">📞 ${n.facility.phone}</a>`
+          : `<div class="uf-none">No phone listed</div>`),
     }))
-    if (selected) {
-      list.push({
-        id: `selected-${selected.facilityId ?? selected.name}`,
-        lng: selected.lon,
-        lat: selected.lat,
-        color: '#ffffff',
-        label: `Heading to ${selected.facilityName ?? selected.name}`,
-        kind: 'selected',
-      })
-    }
     for (const incident of incidents.filter((i) => i.status !== 'resolved')) {
       list.push({ id: incident.id, lng: incident.lon, lat: incident.lat, color: incident.severity === 'high' ? '#fb5b55' : '#f6b94c', label: `${incident.title} (${incident.status})`, kind: 'incident' })
     }
+    if (route) {
+      list.push({
+        id: 'nav-destination',
+        lng: route.destination.lon,
+        lat: route.destination.lat,
+        color: '#ffffff',
+        label: route.destinationName,
+        kind: 'destination',
+      })
+    }
     return list
-  }, [nearby, selected, incidents])
+  }, [nearby, incidents, route])
+
+  const googleUrl = route
+    ? googleMapsRouteUrl({
+        origin: origin ?? { lat: route.geometry[0][1], lon: route.geometry[0][0] },
+        destination: route.destination,
+        geometry: route.geometry,
+      })
+    : null
 
   const openIncidents = incidents.filter((i) => i.status !== 'resolved')
   const fastest = driveTimes[0]
@@ -228,7 +312,7 @@ function ServiceBody({ userName }: { userName: string }) {
     <>
       <PageIntro
         title="Emergency response routing"
-        description="Shortest drive times to every nearest hospital, fire station and police station — ranked by real road time, not straight-line distance."
+        description="Nearest hospitals, fire stations and police stations ranked by drive time, with contacts and GPS tracking."
         action={locating ? 'Locating…' : origin ? 'Update my location' : 'Use my location'}
         onAction={requestLocation}
         actionPending={locating}
@@ -247,33 +331,96 @@ function ServiceBody({ userName }: { userName: string }) {
         <div>
           <UrbanFlowMap
             heading="Response map"
-            subheading={origin ? `Centered on ${origin.lat.toFixed(4)}, ${origin.lon.toFixed(4)}` : 'Share your location to see nearby facilities'}
+            subheading={
+              nav.tracking
+                ? `LIVE: ${nav.remainingKm ?? '…'} km left · ${nav.remainingMin ?? '…'} min ETA${nav.offRoute ? ' · off-route' : ''}`
+                : origin
+                  ? `Centered on ${origin.lat.toFixed(4)}, ${origin.lon.toFixed(4)}: click any marker for contacts`
+                  : 'Share your location to see every nearby facility with contacts'
+            }
             markers={markers}
-            route={routeGeometry.length > 1 ? { geometry: routeGeometry } : null}
-            userLocation={origin}
-            center={origin ?? undefined}
-            zoom={origin ? 12.5 : 11.2}
-            className="h-[440px] min-h-[440px]"
+            route={route ? { geometry: route.geometry } : null}
+            userLocation={nav.position ? { lat: nav.position.lat, lon: nav.position.lon } : origin}
+            traveledGeometry={nav.tracking ? nav.traveledGeometry : null}
+            center={nav.position ?? origin ?? undefined}
+            zoom={nav.tracking ? 14.5 : origin ? 12.5 : 11.2}
+            className="h-[480px] min-h-[480px]"
           />
-          {route && (
-            <div className="mt-3 rounded-xl border border-[#42d6a0]/25 bg-[#42d6a0]/[.06] px-4 py-3 text-xs text-[#a8f2d3]">
-              <div className="flex items-center gap-2 font-semibold">
-                <Navigation size={13} /> Route to {route.destinationName}
+
+          {route && !nav.tracking && (
+            <div className="mt-3 rounded-xl border border-brand/25 bg-brand/[.06] px-4 py-3 text-xs text-brand-em">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div className="flex items-center gap-2 font-semibold">
+                  <Navigation size={13} /> Route to {route.destinationName}
+                </div>
+                {googleUrl && (
+                  <a
+                    href={googleUrl}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="flex items-center gap-1.5 rounded-md border border-brand/50 px-2.5 py-1.5 text-[10px] font-semibold text-brand-em transition hover:bg-brand/10"
+                    aria-label="Navigate this route in Google Maps"
+                  >
+                    <Navigation size={11} /> Navigate
+                  </a>
+                )}
               </div>
-              <div className="mt-1 text-white/70">{route.summary}</div>
+              <div className="mt-1 text-foreground/70">{route.summary}</div>
+            </div>
+          )}
+
+          {nav.tracking && (
+            <div className="mt-3 rounded-xl border border-brand/40 bg-brand/[.08] px-4 py-3 text-xs">
+              <div className="flex flex-wrap items-center justify-between gap-3">
+                <div className="flex items-center gap-2 font-semibold text-brand-em">
+                  <span className="relative flex size-2">
+                    <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-brand opacity-60" />
+                    <span className="relative inline-flex size-2 rounded-full bg-brand" />
+                  </span>
+                  LIVE navigation · to {route?.destinationName}
+                </div>
+                <div className="flex items-center gap-4 text-foreground/80">
+                  <span>{nav.remainingKm} km left</span>
+                  <span>{nav.remainingMin} min ETA</span>
+                  {nav.position?.speedKph != null && <span>{Math.round(nav.position.speedKph)} km/h</span>}
+                </div>
+                <div className="flex items-center gap-2">
+                  {googleUrl && (
+                    <a
+                      href={googleUrl}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="flex items-center gap-1.5 rounded-md border border-brand/50 px-2.5 py-1.5 text-[10px] font-semibold text-brand-em transition hover:bg-brand/10"
+                      aria-label="Navigate this route in Google Maps"
+                    >
+                      <Navigation size={10} /> Navigate
+                    </a>
+                  )}
+                  <button
+                    type="button"
+                    onClick={nav.stop}
+                    className="flex items-center gap-1.5 rounded-md border border-danger/50 px-2.5 py-1.5 text-[10px] font-semibold text-err hover:bg-danger/10"
+                  >
+                    <Square size={10} /> Stop tracking
+                  </button>
+                </div>
+              </div>
+              {nav.offRoute && <div className="mt-2 font-semibold text-warn">Off route: finding a new path…</div>}
+              {nav.arrived && <div className="mt-2 flex items-center gap-1.5 font-semibold text-brand-em"><CheckCircle2 size={13} /> Arrived at {route?.destinationName}.</div>}
+              {nav.error && <div className="mt-2 text-err">{nav.error}</div>}
             </div>
           )}
         </div>
 
         <div className="space-y-4">
-          <section className="rounded-xl border border-white/[.07] bg-[#0e141b] p-4">
+          <section className="rounded-xl border border-border bg-card p-4">
             <div className="flex items-center justify-between">
               <h2 className="flex items-center gap-2 text-sm font-semibold">
-                <Timer size={14} className="text-[#42d6a0]" /> Shortest drive times
+                <Timer size={14} className="text-brand" /> Shortest drive times
               </h2>
-              {driveTimesLoading && <Loader2 size={14} className="animate-spin text-[#42d6a0]" />}
+              {driveTimesLoading && <Loader2 size={14} className="animate-spin text-brand" />}
             </div>
-            <p className="mt-1 text-[10px] text-white/35">Ranked by real road travel time from your position.</p>
+            <p className="mt-1 text-[10px] text-foreground/35">Ranked by real road travel time from your position.</p>
 
             <div className="mt-3 flex flex-wrap gap-2">
               {(Object.keys(KIND_META) as FacilityKind[]).map((kind) => {
@@ -284,7 +431,7 @@ function ServiceBody({ userName }: { userName: string }) {
                     key={kind}
                     onClick={() => setKinds((prev) => (active ? prev.filter((k) => k !== kind) : [...prev, kind]))}
                     className={`flex items-center gap-1.5 rounded-lg border px-2.5 py-1.5 text-[10px] transition ${
-                      active ? 'border-[#42d6a0]/60 bg-[#42d6a0]/10 text-white' : 'border-white/[.1] text-white/45 hover:text-white/80'
+                      active ? 'border-brand/60 bg-brand/10 text-foreground' : 'border-border text-foreground/45 hover:text-foreground/80'
                     }`}
                   >
                     <span className="size-2 rounded-full" style={{ background: KIND_META[kind].color }} />
@@ -295,15 +442,15 @@ function ServiceBody({ userName }: { userName: string }) {
               <button
                 type="button"
                 onClick={requestLocation}
-                className="ml-auto flex items-center gap-1.5 rounded-lg border border-white/[.1] px-2.5 py-1.5 text-[10px] text-white/55 hover:border-[#42d6a0]/40 hover:text-white"
+                className="ml-auto flex items-center gap-1.5 rounded-lg border border-border px-2.5 py-1.5 text-[10px] text-foreground/55 hover:border-brand/40 hover:text-foreground"
               >
                 <LocateFixed size={12} /> Re-center
               </button>
             </div>
 
-            <div className="mt-3 max-h-[360px] space-y-2 overflow-y-auto pr-1">
+            <div className="mt-3 max-h-[300px] space-y-2 overflow-y-auto pr-1">
               {driveTimes.length === 0 && !driveTimesLoading && (
-                <p className="text-xs text-white/40">{origin ? 'No facilities in range.' : 'Share your location to compute drive times.'}</p>
+                <p className="text-xs text-foreground/40">{origin ? 'No facilities in range.' : 'Share your location to compute drive times.'}</p>
               )}
               {driveTimes.map((entry, index) => {
                 const kind = entry.facilityKind as FacilityKind
@@ -312,7 +459,7 @@ function ServiceBody({ userName }: { userName: string }) {
                   <div
                     key={entry.facilityId}
                     className={`rounded-lg border px-3 py-2.5 ${
-                      index === 0 ? 'border-[#42d6a0]/40 bg-[#42d6a0]/[.05]' : 'border-white/[.06] bg-white/[.02]'
+                      index === 0 ? 'border-brand/40 bg-brand/[.05]' : 'border-border bg-foreground/2'
                     }`}
                   >
                     <div className="flex items-start justify-between gap-2">
@@ -320,17 +467,22 @@ function ServiceBody({ userName }: { userName: string }) {
                         <div className="flex items-center gap-2 text-xs font-medium">
                           <Icon size={13} style={{ color: KIND_META[kind]?.color }} />
                           <span className="truncate">{entry.facilityName}</span>
-                          {index === 0 && <span className="rounded bg-[#42d6a0]/15 px-1.5 py-0.5 text-[9px] font-semibold text-[#66e0b3]">FASTEST</span>}
+                          {index === 0 && <span className="rounded bg-brand/15 px-1.5 py-0.5 text-[9px] font-semibold text-brand-strong">FASTEST</span>}
                         </div>
-                        <div className="mt-0.5 text-[10px] text-white/35">
+                        <div className="mt-0.5 text-[10px] text-foreground/35">
                           {entry.durationMinutes} min · {entry.distanceKm} km · {entry.source === 'osrm' ? 'live road network' : 'estimated'}
                         </div>
+                        {entry.phone && (
+                          <a href={`tel:${entry.phone.replace(/\s+/g, '')}`} className="mt-1 inline-flex items-center gap-1 rounded bg-brand/15 px-1.5 py-0.5 text-[10px] font-semibold text-brand-em">
+                            <Phone size={9} /> {entry.phone}
+                          </a>
+                        )}
                       </div>
                       <button
                         type="button"
-                        onClick={() => void routeTo({ facilityId: entry.facilityId, name: entry.facilityName, facilityName: entry.facilityName, lat: entry.lat, lon: entry.lon })}
+                        onClick={() => void startNavigation({ facilityId: entry.facilityId, name: entry.facilityName, facilityName: entry.facilityName, lat: entry.lat, lon: entry.lon, phone: entry.phone })}
                         disabled={routing}
-                        className="shrink-0 rounded-md border border-[#42d6a0]/40 px-2.5 py-1.5 text-[10px] text-[#a8f2d3] transition hover:bg-[#42d6a0]/10 disabled:opacity-50"
+                        className="shrink-0 rounded-md border border-brand/40 px-2.5 py-1.5 text-[10px] text-brand-em transition hover:bg-brand/10 disabled:opacity-50"
                       >
                         {routing && selected?.facilityId === entry.facilityId ? 'Routing…' : 'Navigate'}
                       </button>
@@ -341,13 +493,19 @@ function ServiceBody({ userName }: { userName: string }) {
             </div>
           </section>
 
-          <section className="rounded-xl border border-white/[.07] bg-[#0e141b] p-4">
+          <EmergencyContacts
+            origin={origin}
+            selectedId={selected?.facilityId ?? null}
+            onNavigate={(facility) => void startNavigation({ facilityId: facility.id, name: facility.name, facilityName: facility.name, lat: facility.lat, lon: facility.lon, phone: facility.phone })}
+          />
+
+          <section className="rounded-xl border border-border bg-card p-4">
             <div className="flex items-center justify-between">
               <h2 className="text-sm font-semibold">Active incidents</h2>
               <button
                 type="button"
                 onClick={() => setOpenReport((v) => !v)}
-                className="flex items-center gap-1 rounded-md border border-[#42d6a0]/40 px-2.5 py-1.5 text-[10px] text-[#a8f2d3] hover:bg-[#42d6a0]/10"
+                className="flex items-center gap-1 rounded-md border border-brand/40 px-2.5 py-1.5 text-[10px] text-brand-em hover:bg-brand/10"
               >
                 <Plus size={12} /> Report
               </button>
@@ -356,24 +514,24 @@ function ServiceBody({ userName }: { userName: string }) {
             {openReport && <IncidentReportForm onDone={(message) => { setOpenReport(false); setNotice(message); void loadIncidents() }} />}
 
             <div className="mt-3 max-h-[280px] space-y-2 overflow-y-auto pr-1">
-              {openIncidents.length === 0 && <p className="text-xs text-white/40">No open incidents.</p>}
+              {openIncidents.length === 0 && <p className="text-xs text-foreground/40">No open incidents.</p>}
               {openIncidents.slice(0, 8).map((incident) => (
-                <div key={incident.id} className="rounded-lg border border-white/[.06] bg-white/[.02] px-3 py-2.5">
+                <div key={incident.id} className="rounded-lg border border-border bg-foreground/2 px-3 py-2.5">
                   <div className="flex items-center justify-between gap-2">
                     <div className="flex min-w-0 items-center gap-2">
-                      <AlertTriangle size={13} className="shrink-0 text-[#f6b94c]" />
+                      <AlertTriangle size={13} className="shrink-0 text-warm" />
                       <span className="truncate text-xs font-medium">{incident.title}</span>
                       <StatusBadge value={incident.severity} />
                     </div>
                     {incident.status === 'reported' ? (
-                      <button type="button" onClick={() => void dispatchToIncident(incident)} className="shrink-0 rounded-md border border-[#38bdf8]/40 px-2.5 py-1.5 text-[10px] text-[#a5e3ff] hover:bg-[#38bdf8]/10">
+                      <button type="button" onClick={() => void dispatchToIncident(incident)} className="shrink-0 rounded-md border border-info/40 px-2.5 py-1.5 text-[10px] text-info-em hover:bg-info/10">
                         Respond
                       </button>
                     ) : (
                       <StatusBadge value={incident.status} />
                     )}
                   </div>
-                  <div className="mt-0.5 truncate text-[10px] text-white/35">{incident.address ?? 'Bangalore'} · {incident.description || 'No further detail'}</div>
+                  <div className="mt-0.5 truncate text-[10px] text-foreground/35">{incident.address ?? 'Bangalore'} · {incident.description || 'No further detail'}</div>
                 </div>
               ))}
             </div>
@@ -384,78 +542,3 @@ function ServiceBody({ userName }: { userName: string }) {
   )
 }
 
-function IncidentReportForm({ onDone }: { onDone: (message: string) => void }) {
-  const [title, setTitle] = useState('')
-  const [description, setDescription] = useState('')
-  const [address, setAddress] = useState('')
-  const [kind, setKind] = useState('collision')
-  const [severity, setSeverity] = useState<'low' | 'medium' | 'high'>('medium')
-  const [pending, setPending] = useState(false)
-  const [formError, setFormError] = useState('')
-
-  async function submit(event: React.FormEvent) {
-    event.preventDefault()
-    if (!title.trim()) return
-    setPending(true)
-    setFormError('')
-    try {
-      let coords: { lat: number; lon: number } | null = null
-      if (navigator.geolocation) {
-        coords = await new Promise((resolve) => {
-          navigator.geolocation.getCurrentPosition(
-            (position) => resolve({ lat: position.coords.latitude, lon: position.coords.longitude }),
-            () => resolve(null),
-            { timeout: 4000 },
-          )
-        })
-      }
-      const response = await fetch('/api/incidents', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ title, description, kind, severity, address: address || undefined, lat: coords?.lat, lon: coords?.lon }),
-      })
-      const data = await response.json()
-      if (!response.ok) {
-        setFormError(data.error ?? 'Could not submit the incident.')
-        return
-      }
-      setTitle('')
-      setDescription('')
-      setAddress('')
-      onDone(`Incident "${data.incident.title}" reported to the control room.`)
-    } catch {
-      setFormError('Network error while submitting the incident.')
-    } finally {
-      setPending(false)
-    }
-  }
-
-  return (
-    <form onSubmit={submit} className="mt-3 space-y-2 rounded-lg border border-white/[.08] bg-white/[.02] p-3">
-      <input value={title} onChange={(e) => setTitle(e.target.value)} required placeholder="Incident title (e.g. Two-wheel collision)" className="w-full rounded-lg border border-white/[.08] bg-white/[.03] px-3 py-2 text-xs text-white outline-none focus:border-[#42d6a0]" />
-      <input value={address} onChange={(e) => setAddress(e.target.value)} placeholder="Location (e.g. Silk Board Junction)" className="w-full rounded-lg border border-white/[.08] bg-white/[.03] px-3 py-2 text-xs text-white outline-none focus:border-[#42d6a0]" />
-      <textarea value={description} onChange={(e) => setDescription(e.target.value)} placeholder="What is happening on site?" className="min-h-16 w-full rounded-lg border border-white/[.08] bg-white/[.03] p-3 text-xs text-white outline-none focus:border-[#42d6a0]" />
-      <div className="flex gap-2">
-        <select value={kind} onChange={(e) => setKind(e.target.value)} className="flex-1 rounded-lg border border-white/[.08] bg-white/[.03] px-3 py-2 text-xs text-white outline-none">
-          <option value="collision">Collision</option>
-          <option value="breakdown">Breakdown</option>
-          <option value="flood">Flooding</option>
-          <option value="fire">Fire</option>
-          <option value="medical">Medical</option>
-          <option value="signal">Signal fault</option>
-          <option value="other">Other</option>
-        </select>
-        <select value={severity} onChange={(e) => setSeverity(e.target.value as 'low' | 'medium' | 'high')} className="flex-1 rounded-lg border border-white/[.08] bg-white/[.03] px-3 py-2 text-xs text-white outline-none">
-          <option value="low">Low severity</option>
-          <option value="medium">Medium severity</option>
-          <option value="high">High severity</option>
-        </select>
-      </div>
-      {formError && <p className="text-[10px] text-[#ffaaa5]">{formError}</p>}
-      <button type="submit" disabled={pending} className="flex w-full items-center justify-center gap-2 rounded-lg bg-[#42d6a0] px-3 py-2.5 text-xs font-semibold text-[#07110e] disabled:opacity-60">
-        {pending && <Ambulance size={13} className="animate-pulse" />}
-        {pending ? 'Submitting…' : 'Submit incident'}
-      </button>
-    </form>
-  )
-}

@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" role="img" aria-label="UrbanFlow AI">
+  <rect width="64" height="64" rx="14" fill="#0b1220"/>
+  <rect x="21" y="10" width="22" height="44" rx="9" fill="#111c2e" stroke="#42d6a0" stroke-opacity="0.55" stroke-width="2"/>
+  <circle cx="32" cy="21" r="4" fill="#f6b94c" fill-opacity="0.45"/>
+  <circle cx="32" cy="32" r="4" fill="#fb5b55" fill-opacity="0.45"/>
+  <circle cx="32" cy="43" r="4.5" fill="#42d6a0"/>
+  <path d="M50 20 L50 44 M46 40 L50 44 L54 40" stroke="#42d6a0" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" fill="none"/>
+</svg>

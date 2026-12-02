@@ -20,18 +20,35 @@ export async function PATCH(request: Request, ctx: Ctx) {
   if (!user) return response
 
   const { id } = await ctx.params
-  const body = await request.json().catch(() => null) as { status?: string; assignee?: string } | null
+  const body = await request.json().catch(() => null) as { status?: string; assignee?: string | null } | null
 
   const status = body?.status
   if (status && !['reported', 'dispatched', 'resolved'].includes(status)) {
     return NextResponse.json({ error: 'Unknown incident status.' }, { status: 400 })
   }
 
-  const assignee = status === 'resolved' ? body?.assignee ?? user.name : status === 'dispatched' ? body?.assignee ?? user.name : body?.assignee ?? null
+  // Only touch the fields the caller actually sent — a status-only dispatch
+  // must never reset an existing assignment.
+  const patch: { status?: string; assignee?: string | null; updatedAt: Date } = { updatedAt: new Date() }
+  if (status) {
+    patch.status = status
+    patch.assignee =
+      body?.assignee !== undefined
+        ? body.assignee?.trim() || null
+        : status === 'resolved'
+          ? user.name
+          : status === 'dispatched'
+            ? user.name
+            : null
+  } else if (body?.assignee !== undefined) {
+    patch.assignee = body.assignee?.trim() || null
+  } else {
+    return NextResponse.json({ error: 'Provide a status or assignee to update.' }, { status: 400 })
+  }
 
   const [updated] = await db
     .update(incident)
-    .set({ status: status ?? 'reported', assignee, updatedAt: new Date() })
+    .set(patch)
     .where(eq(incident.id, id))
     .returning()
 
@@ -40,8 +57,8 @@ export async function PATCH(request: Request, ctx: Ctx) {
   await writeAudit({
     actor: user.name,
     actorRole: user.role,
-    action: `incident.${status ?? 'updated'}`,
-    detail: `${updated.title} — assigned to ${assignee ?? 'nobody'}`,
+    action: status ? `incident.${status}` : 'incident.assign',
+    detail: `${updated.title} — assigned to ${updated.assignee ?? 'nobody'}`,
   })
 
   return NextResponse.json({ incident: toIncident(updated) })

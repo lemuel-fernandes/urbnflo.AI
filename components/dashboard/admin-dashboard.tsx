@@ -108,7 +108,7 @@ function AdminBody() {
       lng: i.lon,
       lat: i.lat,
       color: i.severity === 'high' ? '#fb5b55' : i.severity === 'medium' ? '#f6b94c' : '#38bdf8',
-      label: `${i.title} — ${i.address ?? 'Bangalore'} (${i.status})`,
+      label: `${i.title}: ${i.address ?? 'Bangalore'} (${i.status})`,
       kind: 'incident',
     })),
     ...vehicles
@@ -163,35 +163,35 @@ function AdminBody() {
       </div>
 
       <div className="mt-5 grid gap-5 xl:grid-cols-[minmax(0,1.4fr)_minmax(0,1fr)]">
-        <section className="rounded-xl border border-white/[.07] bg-[#0e141b] p-4">
+        <section className="rounded-xl border border-border bg-card p-4">
           <div className="flex items-center justify-between">
             <h2 className="text-sm font-semibold">Open incidents</h2>
-            <Link href="/respond/incidents" className="text-xs text-[#42d6a0] hover:underline">
+            <Link href="/respond/incidents" className="text-xs text-brand hover:underline">
               Open incident board →
             </Link>
           </div>
           <div className="mt-3 space-y-2">
-            {openIncidents.length === 0 && <p className="text-xs text-white/40">No open incidents. The city is quiet.</p>}
+            {openIncidents.length === 0 && <p className="text-xs text-foreground/40">No open incidents. The city is quiet.</p>}
             {openIncidents.slice(0, 5).map((incident) => (
-              <div key={incident.id} className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-white/[.06] bg-white/[.02] px-3 py-2.5">
+              <div key={incident.id} className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-border bg-foreground/2 px-3 py-2.5">
                 <div className="min-w-0">
                   <div className="flex items-center gap-2">
                     <span className="truncate text-xs font-medium">{incident.title}</span>
                     <StatusBadge value={incident.severity} />
                     <StatusBadge value={incident.status} />
                   </div>
-                  <div className="mt-0.5 truncate text-[10px] text-white/35">
+                  <div className="mt-0.5 truncate text-[10px] text-foreground/35">
                     {incident.address ?? 'Bangalore'} · reported {formatTime(incident.createdAt)}
                     {incident.assignee ? ` · ${incident.assignee}` : ''}
                   </div>
                 </div>
                 <div className="flex gap-2">
                   {incident.status === 'reported' && (
-                    <button type="button" onClick={() => void setIncidentStatus(incident.id, 'dispatched')} className="rounded-md border border-[#38bdf8]/40 px-2.5 py-1.5 text-[10px] text-[#a5e3ff] hover:bg-[#38bdf8]/10">
+                    <button type="button" onClick={() => void setIncidentStatus(incident.id, 'dispatched')} className="rounded-md border border-info/40 px-2.5 py-1.5 text-[10px] text-info-em hover:bg-info/10">
                       Dispatch
                     </button>
                   )}
-                  <button type="button" onClick={() => void setIncidentStatus(incident.id, 'resolved')} className="rounded-md border border-[#42d6a0]/40 px-2.5 py-1.5 text-[10px] text-[#a8f2d3] hover:bg-[#42d6a0]/10">
+                  <button type="button" onClick={() => void setIncidentStatus(incident.id, 'resolved')} className="rounded-md border border-brand/40 px-2.5 py-1.5 text-[10px] text-brand-em hover:bg-brand/10">
                     Resolve
                   </button>
                 </div>
@@ -200,39 +200,39 @@ function AdminBody() {
           </div>
         </section>
 
-        <section className="rounded-xl border border-white/[.07] bg-[#0e141b] p-4">
+        <section className="rounded-xl border border-border bg-card p-4">
           <div className="flex items-center justify-between">
             <h2 className="text-sm font-semibold">Fleet status</h2>
-            <span className="text-[10px] text-white/35">Live · refreshes automatically</span>
+            <span className="text-[10px] text-foreground/35">Live · refreshes automatically</span>
           </div>
           <div className="mt-3 space-y-2">
             {vehicles.slice(0, 6).map((vehicle) => (
-              <div key={vehicle.id} className="flex items-center justify-between rounded-lg border border-white/[.06] bg-white/[.02] px-3 py-2.5 text-xs">
+              <div key={vehicle.id} className="flex items-center justify-between rounded-lg border border-border bg-foreground/2 px-3 py-2.5 text-xs">
                 <div>
                   <span className="font-medium">{vehicle.callsign}</span>
-                  <span className="ml-2 text-[10px] capitalize text-white/40">{vehicle.type.replace('-', ' ')} · {vehicle.homeStation}</span>
+                  <span className="ml-2 text-[10px] capitalize text-foreground/40">{vehicle.type.replace('-', ' ')} · {vehicle.homeStation}</span>
                 </div>
                 <StatusBadge value={vehicle.status} />
               </div>
             ))}
-            {vehicles.length === 0 && <p className="text-xs text-white/40">No vehicles registered yet.</p>}
+            {vehicles.length === 0 && <p className="text-xs text-foreground/40">No vehicles registered yet.</p>}
           </div>
         </section>
       </div>
 
       <div className="mt-5 grid gap-4 md:grid-cols-3">
         <ActionCard icon={Users} title="User access" text="Review workspace roles and account access.">
-          <Link href="/admin/users" className="mt-3 inline-block text-xs text-[#42d6a0] hover:underline">
+          <Link href="/admin/users" className="mt-3 inline-block text-xs text-brand hover:underline">
             Manage users →
           </Link>
         </ActionCard>
         <ActionCard icon={ShieldCheck} title="System audit" text="Inspect the latest operational events.">
-          <Link href="/admin/audit" className="mt-3 inline-block text-xs text-[#42d6a0] hover:underline">
+          <Link href="/admin/audit" className="mt-3 inline-block text-xs text-brand hover:underline">
             View audit log →
           </Link>
         </ActionCard>
         <ActionCard icon={Zap} title="Service health" text={traffic?.live ? 'TomTom traffic feed connected.' : 'Running on the simulated traffic feed.'}>
-          <span className="mt-3 inline-block text-xs text-white/45">Updated {formatTime(stats?.updatedAt ?? traffic?.updatedAt)}</span>
+          <span className="mt-3 inline-block text-xs text-foreground/45">Updated {formatTime(stats?.updatedAt ?? traffic?.updatedAt)}</span>
         </ActionCard>
       </div>
     </>

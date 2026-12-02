@@ -47,35 +47,35 @@ export function AuditLogView({ userName }: { userName: string }) {
       {error && <Notice tone="error">{error}</Notice>}
 
       <div className="grid grid-cols-2 gap-3 xl:grid-cols-4">
-        <div className="rounded-xl border border-white/[.07] bg-[#0e141b] p-4">
-          <div className="text-xs text-white/45">Events (24h)</div>
+        <div className="rounded-xl border border-border bg-card p-4">
+          <div className="text-xs text-foreground/45">Events (24h)</div>
           <div className="mt-3 text-2xl font-semibold">{last24h ?? '—'}</div>
-          <div className="mt-1 text-[10px] text-[#42d6a0]">Recorded operations</div>
+          <div className="mt-1 text-[10px] text-brand">Recorded operations</div>
         </div>
-        <div className="rounded-xl border border-white/[.07] bg-[#0e141b] p-4">
-          <div className="text-xs text-white/45">Entries shown</div>
+        <div className="rounded-xl border border-border bg-card p-4">
+          <div className="text-xs text-foreground/45">Entries shown</div>
           <div className="mt-3 text-2xl font-semibold">{entries.length}</div>
-          <div className="mt-1 text-[10px] text-white/35">Most recent 50</div>
+          <div className="mt-1 text-[10px] text-foreground/35">Most recent 50</div>
         </div>
       </div>
 
-      <section className="mt-5 rounded-xl border border-white/[.07] bg-[#0e141b] p-4">
+      <section className="mt-5 rounded-xl border border-border bg-card p-4">
         <h2 className="flex items-center gap-2 text-sm font-semibold">
-          <Activity size={15} className="text-[#42d6a0]" /> Operational events
+          <Activity size={15} className="text-brand" /> Operational events
         </h2>
         <div className="mt-3 space-y-2">
-          {entries.length === 0 && !loading && <p className="text-xs text-white/40">No audit events recorded yet.</p>}
+          {entries.length === 0 && !loading && <p className="text-xs text-foreground/40">No audit events recorded yet.</p>}
           {entries.map((entry) => (
-            <div key={entry.id} className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-white/[.06] bg-white/[.02] px-3 py-2.5 text-xs">
+            <div key={entry.id} className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-border bg-foreground/2 px-3 py-2.5 text-xs">
               <div className="min-w-0">
                 <div className="flex items-center gap-2">
                   <span className="font-medium">{entry.actor}</span>
-                  {entry.actorRole && <span className="rounded bg-white/5 px-1.5 py-0.5 text-[9px] uppercase tracking-wide text-white/40">{entry.actorRole}</span>}
-                  <span className="text-[#42d6a0]">{entry.action}</span>
+                  {entry.actorRole && <span className="rounded bg-foreground/5 px-1.5 py-0.5 text-[9px] uppercase tracking-wide text-foreground/40">{entry.actorRole}</span>}
+                  <span className="text-brand">{entry.action}</span>
                 </div>
-                {entry.detail && <div className="mt-0.5 truncate text-[10px] text-white/40">{entry.detail}</div>}
+                {entry.detail && <div className="mt-0.5 truncate text-[10px] text-foreground/40">{entry.detail}</div>}
               </div>
-              <span className="text-[10px] text-white/30">{formatDateTime(entry.createdAt)}</span>
+              <span className="text-[10px] text-foreground/30">{formatDateTime(entry.createdAt)}</span>
             </div>
           ))}
         </div>

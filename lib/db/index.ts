@@ -1,3 +1,4 @@
+import { connect } from 'node:net'
 import { sql } from 'drizzle-orm'
 import { drizzle } from 'drizzle-orm/node-postgres'
 import { Pool } from 'pg'
@@ -7,12 +8,25 @@ export { schema }
 
 export const pool = new Pool({
   connectionString: process.env.DATABASE_URL_UNPOOLED ?? process.env.DATABASE_URL,
+  // Fail fast so AI/demo endpoints can fall back instead of hanging forever
+  // when the database host is unreachable.
+  connectionTimeoutMillis: 8000,
+  // All tables live in the default `public` schema. Pin it at connection time
+  // because hosted providers (Neon, Supabase) may inject other schemas into
+  // search_path. Passing it as a libpq option avoids running an extra query on
+  // every connect, which pg deprecates when issued from the connect callback.
+  // Pin the timezone too: the DDL uses `timestamp` (no tz) with `now()`
+  // defaults, so a server with a local timezone would store a different wall
+  // clock than the UTC `Date` values written by the app.
+  options: '-c search_path=public -c timezone=UTC',
 })
 
-// All tables live in the default `public` schema. Pin it explicitly because
-// hosted providers (Neon, Supabase) may inject other schemas into search_path.
-pool.on('connect', (client) => {
-  void client.query('SET search_path TO public')
+// pg emits 'error' on idle clients when a connection drops or the host is
+// unreachable. Without a listener Node treats that as an unhandled 'error'
+// event and crashes the request, which would defeat degraded mode. Log and
+// keep serving; queries still fail and callers fall back as documented.
+pool.on('error', (error) => {
+  console.warn('[urbanflow] database pool error:', error.message)
 })
 
 const DDL = `
@@ -122,6 +136,54 @@ const DDL = `
 `
 
 let readyPromise: Promise<void> | null = null
+
+let reachability: { at: number; up: boolean } | null = null
+
+/**
+ * Cached liveness probe. Auth session lookups are skipped while the database is
+ * unreachable. It uses a TCP connect rather than a SQL query on purpose: pg
+ * rejects with an AggregateError, and Next's server-component error inspector
+ * throws while formatting that error even though the caller catches it. A raw
+ * socket keeps degraded mode (public pages, ML, catalog data) serving instead
+ * of turning every render into a 500.
+ */
+export async function isDatabaseReachable(): Promise<boolean> {
+  const ttl = reachability?.up ? 30_000 : 2_000
+  if (reachability && Date.now() - reachability.at < ttl) return reachability.up
+
+  const url = process.env.DATABASE_URL_UNPOOLED ?? process.env.DATABASE_URL
+  if (!url) return false
+
+  const up = await new Promise<boolean>((resolve) => {
+    let parsed: URL
+    try {
+      parsed = new URL(url)
+    } catch {
+      resolve(true) // Unparseable URL: let pg report the real configuration error.
+      return
+    }
+    const socket = connect({
+      host: parsed.hostname,
+      port: Number(parsed.port || 5432),
+      timeout: 1_500,
+    })
+    const done = (result: boolean) => {
+      socket.destroy()
+      resolve(result)
+    }
+    socket.once('connect', () => done(true))
+    socket.once('timeout', () => done(false))
+    socket.once('error', () => done(false))
+  })
+
+  reachability = { at: Date.now(), up }
+  return up
+}
+
+/** Marks the database down so the next session lookup re-probes immediately. */
+export function markDatabaseUnreachable(): void {
+  reachability = { at: Date.now(), up: false }
+}
 
 /** Creates every table once per process; safe to await from any entrypoint. */
 export function ensureDatabase(): Promise<void> {

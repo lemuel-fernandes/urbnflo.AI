@@ -27,13 +27,24 @@ export async function PATCH(request: Request) {
   if (mode && !['adaptive', 'fixed', 'manual'].includes(mode)) {
     return NextResponse.json({ error: 'Unknown signal mode.' }, { status: 400 })
   }
+  if (body.status && !['online', 'degraded', 'offline'].includes(body.status)) {
+    return NextResponse.json({ error: 'Unknown junction status.' }, { status: 400 })
+  }
+  if (body.queueMeters !== undefined) {
+    if (typeof body.queueMeters !== 'number' || !Number.isFinite(body.queueMeters) || body.queueMeters < 0 || body.queueMeters > 5000) {
+      return NextResponse.json({ error: 'Queue length must be between 0 and 5000 metres.' }, { status: 400 })
+    }
+  }
+  if (!mode && !body.status && body.queueMeters === undefined) {
+    return NextResponse.json({ error: 'Provide a mode, status or queue length to update.' }, { status: 400 })
+  }
 
   const [updated] = await db
     .update(junction)
     .set({
       ...(mode ? { mode } : {}),
       ...(body.status ? { status: body.status } : {}),
-      ...(typeof body.queueMeters === 'number' ? { queueMeters: Math.round(body.queueMeters) } : {}),
+      ...(body.queueMeters !== undefined ? { queueMeters: Math.round(body.queueMeters) } : {}),
       updatedAt: new Date(),
     })
     .where(eq(junction.id, body.id))
@@ -41,7 +52,17 @@ export async function PATCH(request: Request) {
 
   if (!updated) return NextResponse.json({ error: 'Junction not found.' }, { status: 404 })
 
-  await writeAudit({ actor: user.name, actorRole: user.role, action: 'junction.update', detail: `${updated.name} → mode ${updated.mode}` })
+  const changes = [
+    mode ? `mode ${mode}` : '',
+    body.status ? `status ${body.status}` : '',
+    body.queueMeters !== undefined ? `queue ${updated.queueMeters} m` : '',
+  ].filter(Boolean)
+  await writeAudit({
+    actor: user.name,
+    actorRole: user.role,
+    action: 'junction.update',
+    detail: `${updated.name} → ${changes.join(' · ')}`,
+  })
 
   return NextResponse.json({ junction: toJunction(updated) })
 }

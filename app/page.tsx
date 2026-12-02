@@ -1,10 +1,8 @@
-import { headers } from 'next/headers'
 import { redirect } from 'next/navigation'
-import { auth } from '@/lib/auth'
-import { homeForRole } from '@/lib/roles'
+import { homeForRole, optionalSession } from '@/lib/roles'
 
 export default async function Page() {
-  const session = await auth.api.getSession({ headers: await headers() })
+  const session = await optionalSession()
   if (!session?.user) redirect('/sign-in')
   redirect(homeForRole(session.user.role))
 }

@@ -77,19 +77,19 @@ export function JunctionControls({ userName }: { userName: string }) {
       <div className="grid gap-5 xl:grid-cols-[minmax(0,1fr)_minmax(0,420px)]">
         <UrbanFlowMap heading="Junction network" subheading="Marker colour shows junction health" markers={markers} className="h-[440px] min-h-[440px]" />
 
-        <section className="rounded-xl border border-white/[.07] bg-[#0e141b] p-4">
+        <section className="rounded-xl border border-border bg-card p-4">
           <h2 className="flex items-center gap-2 text-sm font-semibold">
-            <MapPin size={14} className="text-[#42d6a0]" /> Signal plans
+            <MapPin size={14} className="text-brand" /> Signal plans
           </h2>
           <div className="mt-3 space-y-2">
             {junctions.map((junction) => (
-              <div key={junction.id} className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-white/[.06] bg-white/[.02] px-3 py-2.5">
+              <div key={junction.id} className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-border bg-foreground/2 px-3 py-2.5">
                 <div className="min-w-0">
                   <div className="flex items-center gap-2">
                     <span className="truncate text-xs font-medium">{junction.name}</span>
                     <StatusBadge value={junction.status} />
                   </div>
-                  <div className="mt-0.5 text-[10px] text-white/35">Queue {junction.queueMeters} m · updated {new Date(junction.updatedAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}</div>
+                  <div className="mt-0.5 text-[10px] text-foreground/35">Queue {junction.queueMeters} m · updated {new Date(junction.updatedAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}</div>
                 </div>
                 <div className="flex gap-1">
                   {MODES.map((mode) => (
@@ -99,7 +99,7 @@ export function JunctionControls({ userName }: { userName: string }) {
                       onClick={() => void updateJunction(junction.id, mode)}
                       disabled={junction.mode === mode}
                       className={`rounded-md border px-2.5 py-1.5 text-[10px] capitalize transition ${
-                        junction.mode === mode ? 'border-[#42d6a0]/60 bg-[#42d6a0]/15 text-white' : 'border-white/[.1] text-white/55 hover:border-[#42d6a0]/40 hover:text-white'
+                        junction.mode === mode ? 'border-brand/60 bg-brand/15 text-foreground' : 'border-border text-foreground/55 hover:border-brand/40 hover:text-foreground'
                       }`}
                     >
                       {mode}
@@ -108,8 +108,8 @@ export function JunctionControls({ userName }: { userName: string }) {
                 </div>
               </div>
             ))}
-            {junctions.length === 0 && !loading && <p className="text-xs text-white/40">No junctions registered.</p>}
-            {loading && <p className="flex items-center gap-2 text-xs text-white/40"><RefreshCw size={12} className="animate-spin" /> Loading junctions…</p>}
+            {junctions.length === 0 && !loading && <p className="text-xs text-foreground/40">No junctions registered.</p>}
+            {loading && <p className="flex items-center gap-2 text-xs text-foreground/40"><RefreshCw size={12} className="animate-spin" /> Loading junctions…</p>}
           </div>
         </section>
       </div>

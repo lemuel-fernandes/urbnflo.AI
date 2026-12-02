@@ -1,192 +1,153 @@
-# UrbanFlow AI 🚦
+# UrbanFlow
 
-**Bangalore Traffic Command Center** — a full-stack city mobility platform that blends live traffic feeds, a historical congestion model, and Dijkstra-based best-path routing over a junction graph. It ships four role-based workspaces: public route planning, traffic operations, emergency response, and city administration.
+UrbanFlow is a traffic operations app for Bengaluru. It combines traffic monitoring, junction controls, incident reporting and dispatch, drive-time routing for emergency response, a city-wide congestion view and an optional forecasting model.
 
-> Everything runs without paid API keys: routing falls back to OSRM and traffic falls back to a simulation when the optional TomTom key is absent.
+The app has four role-based workspaces (public, traffic operator, emergency responder, admin) built with Next.js App Router, PostgreSQL, Drizzle, Better Auth and MapLibre.
 
----
+## Features
 
-## ✨ Features
+- **Traffic monitoring** with TomTom flow data when a key is configured. Without a key the app uses a clearly labelled simulation.
+- **Route planning** that ranks routes by predicted total time, including delay at each junction, and compares them with the shortest-distance route.
+- **Incident workflow**: report, triage suggestion, dispatch, resolve, and an audit trail for every action.
+- **Junction controls**: signal mode (adaptive, fixed, manual), online status and queue length.
+- **Emergency routing**: hospitals, fire stations and police stations ranked by drive time, with contacts and GPS tracking.
+- **Digital twin** (`/twin`): congestion estimates across 1,384 mapped OpenStreetMap traffic signals, with an hour scrubber and a rain scenario.
+- **AI insights** (`/insights`): delay ranking, forecast with an uncertainty band, anomalies, incident clusters and model counterfactuals.
+- **Optional copilot**: uses an OpenAI-compatible LLM when configured, otherwise answers from the current city state with a deterministic rule engine.
+- **Admin**: user roles, audit log, junction and fleet control, model retraining.
 
-- **Predictive junction model** — every junction carries a 24-hour historical congestion profile (Bangalore peak-hour patterns), blended 55/45 with a live flow index, plus queue pressure, signal mode/status, and nearby open incidents to predict the crossing delay *right now*.
-- **Best-path routing** — builds a junction graph where edges are real OSRM road legs and the cost is **cumulative predicted time**, then runs Dijkstra. Compared side-by-side against the plain shortest route with minutes saved.
-- **Incident management** — report, dispatch, and resolve incidents with geocoding (TomTom → Nominatim fallback), severity/kind taxonomy, and a full audit trail.
-- **Junction controls** — operators flip signal modes (`adaptive / fixed / manual`), mark junctions `online / degraded / offline`, and update live queue lengths.
-- **Fleet tracking** — ambulances, fire engines, and patrol units with status, crew, and odometer data.
-- **Emergency routing** — ranks the nearest hospitals / fire stations / police stations by **drive time** (OSRM), not straight-line distance.
-- **Live facilities** — merges OpenStreetMap Overpass results with a curated database fallback.
-- **Live conditions map** — MapLibre map with traffic metrics, routes, markers, and incident overlays.
-- **Admin suite** — role management, user access, and a system-wide audit log with RBAC enforced on every API route.
-
-## 🧰 Tech Stack
+## Stack
 
 | Layer | Technology |
 | --- | --- |
-| Framework | [Next.js 16](https://nextjs.org) (App Router, React 19, Server Components, Route Handlers) |
-| Language | TypeScript (strict mode) |
-| Styling | Tailwind CSS v4 + `tw-animate-css`, custom dark command-center theme |
-| UI | Base UI, shadcn-style component conventions, [lucide-react](https://lucide.dev) icons |
-| Database | PostgreSQL via [Drizzle ORM](https://orm.drizzle.team) + `node-postgres` pool |
-| Auth | [Better Auth](https://better-auth.com) — email/password, sessions, roles, ban support |
-| Maps | [MapLibre GL JS](https://maplibre.org) with free OpenStreetMap raster tiles (no token needed) |
-| Routing data | OSRM (public demo server) with optional TomTom Routing API |
-| Traffic data | Optional TomTom Traffic Flow API → simulated fallback |
-| Geocoding | TomTom Geocoding → Nominatim (OpenStreetMap) fallback |
-| Facilities | OpenStreetMap Overpass API with curated DB fallback |
-| Analytics | Vercel Analytics (production only) |
-| Package manager | pnpm (Corepack-pinned) |
+| Framework | Next.js 16 (App Router, React 19, route handlers) |
+| Language | TypeScript |
+| Styling | Tailwind CSS v4 |
+| Database | PostgreSQL with Drizzle ORM |
+| Auth | Better Auth (email/password, roles, sessions) |
+| Maps | MapLibre GL JS with OpenStreetMap raster tiles |
+| Routing | OSRM public demo server; optional TomTom |
+| Traffic | Optional TomTom Flow API, otherwise simulation |
+| Geocoding | TomTom, then Nominatim |
+| Facilities | OpenStreetMap Overpass with a local fallback list |
+| City inventory | OpenStreetMap `highway=traffic_signals` (ODbL) |
+| Models | GBDT regression, TF-IDF plus logistic regression, DBSCAN, implemented locally |
 
-## 📋 Prerequisites
+## Run with Docker
 
-- **Node.js ≥ 20** (tested on Node 24)
-- **pnpm** — enable via Corepack: `corepack enable`
-- **PostgreSQL** — any instance (local Docker, Neon, Supabase, …)
+```bash
+docker compose up --build
+```
 
-## 🚀 Getting Started
+This starts PostgreSQL and the app, creates the tables and seeds the demo accounts. Open http://localhost:3000.
 
-### 1. Install dependencies
+```bash
+docker compose up -d          # background
+docker compose logs -f web    # app and seed logs
+docker compose down           # stop, keep data
+docker compose down -v        # stop and delete the database volume
+```
+
+The database is available at `postgresql://urbanflow:urbanflow@localhost:5432/urbanflow`. Override `POSTGRES_PORT`, `WEB_PORT` or `APP_URL` in `.env` if needed.
+
+## Run locally
+
+Requirements: Node.js 20 or newer, pnpm, and PostgreSQL.
 
 ```bash
 corepack enable
-pnpm install
+corepack pnpm install
+cp .env.example .env.local
+# set DATABASE_URL in .env.local
+corepack pnpm dev
 ```
 
-### 2. Configure environment
-
-```bash
-cp .env.example .env
-```
-
-| Variable | Required | Description |
-| --- | --- | --- |
-| `DATABASE_URL` | ✅ | PostgreSQL connection string. `DATABASE_URL_UNPOOLED` takes precedence when both are set (serverless-friendly direct connection). |
-| `BETTER_AUTH_SECRET` | ✅ prod | Secret for signing sessions — `openssl rand -base64 32`. Dev falls back to a hard-coded string. |
-| `BETTER_AUTH_URL` | ⚙️ | App base URL, default `http://localhost:3000`; inferred on Vercel. |
-| `TOMTOM_API_KEY` | ⭕ optional | Enables live traffic + TomTom routing/geocoding. Without it, OSRM + simulation are used. |
-
-### 3. Run it
-
-```bash
-pnpm dev          # http://localhost:3000
-```
-
-There is **no migration step**: tables are created and demo data seeded automatically on first boot (`ensureDatabase()` + `seed()` run once per process from `lib/db/index.ts` / `lib/db/seed.ts`).
+The app creates tables and seeds accounts on startup. There is no migration step.
 
 Production:
 
 ```bash
-pnpm build
-pnpm start
+corepack pnpm build
+corepack pnpm start
 ```
 
-### 4. Sign in
+## Configuration
 
-Demo accounts are seeded with password **`Demo@1234`**:
+| Variable | Required | Purpose |
+| --- | --- | --- |
+| `DATABASE_URL` | Yes | PostgreSQL connection string. `DATABASE_URL_UNPOOLED` takes precedence. |
+| `BETTER_AUTH_SECRET` | Production | Session signing secret. Development falls back to a fixed value. |
+| `BETTER_AUTH_URL` | No | App base URL, default `http://localhost:3000`. |
+| `TOMTOM_API_KEY` | No | Live traffic, TomTom routing and geocoding. |
+| `LLM_API_KEY` | No | OpenAI-compatible key for the copilot. Set `LLM_BASE_URL` and `LLM_MODEL` too. |
+| `ZAI_API_KEY` | No | Z.ai shortcut (`https://api.z.ai/api/paas/v4`, `glm-4-flash`). |
+| `OPENAI_API_KEY` | No | OpenAI shortcut (`https://api.openai.com/v1`, `gpt-4o-mini`). |
 
-| Role | Email | Lands on |
+## Accounts
+
+The seed creates four accounts, all with the password `Demo@1234`:
+
+| Role | Email | Home |
 | --- | --- | --- |
 | Admin | `admin@urbanflow.city` | `/admin` |
-| Traffic Operator | `operator@urbanflow.city` | `/traffic` |
-| Emergency Responder | `staff@urbanflow.city` | `/respond` |
-| Public Citizen | `citizen@urbanflow.city` | `/plan` |
+| Traffic operator | `operator@urbanflow.city` | `/traffic` |
+| Emergency responder | `staff@urbanflow.city` | `/respond` |
+| Public user | `citizen@urbanflow.city` | `/plan` |
 
-You can also create a public account at `/sign-up` (new sign-ups always get the `public-user` role; admins promote from **User Access**).
+New sign-ups at `/sign-up` receive the `public-user` role. An admin can promote them under User Access.
 
-## 🔐 Roles & Workspaces
+## Roles
 
-| Role | Home | Pages | Can do |
+| Role | Pages | Main actions |
+| --- | --- | --- |
+| `admin` | `/admin`, `/admin/users`, `/admin/audit`, `/insights`, `/twin` | User roles, audit log, junctions, fleet, model retraining |
+| `traffic-operator` | `/traffic`, `/traffic/junctions`, `/insights`, `/twin` | Signal modes, junction status and queues |
+| `service-staff` | `/respond`, `/respond/incidents`, `/insights`, `/twin` | Facility routing, dispatch and resolve incidents |
+| `public-user` | `/plan`, `/plan/live`, `/twin` | Route planning, incident reporting, emergency contacts |
+
+Server pages use `requireRole` from `lib/roles.ts`; API routes use `requireApiUser` from `lib/api.ts`.
+
+## API
+
+| Method | Endpoint | Access | Purpose |
 | --- | --- | --- | --- |
-| `admin` | `/admin` | Overview, `/admin/users`, `/admin/audit` (+ staff pages) | Everything: change user roles, read audit log, junction & fleet control, incident board |
-| `traffic-operator` | `/traffic` | Live traffic, `/traffic/junctions` | Signal modes, junction status/queues, live flow monitoring |
-| `service-staff` | `/respond` | `/respond`, `/respond/incidents` | Emergency facility routing by drive time, dispatch/resolve incidents, fleet status |
-| `public-user` | `/plan` | `/plan`, `/plan/live` | Route planning with junction-delay predictions, live city conditions |
+| `GET` | `/api/health` | Public | Dependency status |
+| `GET` | `/api/stats` | Public | City KPIs |
+| `GET` | `/api/twin` | Public | Digital twin snapshot (`hour`, `rain`) |
+| `GET` | `/api/ml/model` | Public | Model card and metrics |
+| `GET` | `/api/ml/insights` | Public | Rankings, forecast, anomalies, hotspots |
+| `GET` | `/api/ml/forecast` | Public | Junction forecast (`junctionId`, `hours`) |
+| `POST` | `/api/ml/triage` | Public | Classify incident text |
+| `POST` | `/api/ml/train` | Admin | Retrain models |
+| `GET/POST` | `/api/ai/chat` | Public | Copilot status and answers |
+| `GET/POST` | `/api/incidents` | Signed in (GET public) | List and report incidents |
+| `GET/PATCH` | `/api/incidents/[id]` | Staff | Read, dispatch, resolve |
+| `GET/PATCH` | `/api/junctions` | PATCH: admin, operator | Junction state |
+| `GET/PATCH` | `/api/fleet` | PATCH: admin, staff | Fleet status |
+| `GET` | `/api/routes/optimize` | Public | Best path vs shortest route |
+| `GET` | `/api/routes/facility-routes` | Public | Facilities ranked by drive time |
+| `GET` | `/api/facilities/nearby` | Public | Nearby facilities with contacts |
+| `GET` | `/api/traffic/live` | Public | Current flow for a point |
+| `GET/PATCH` | `/api/users` | Admin | List users and change roles |
+| `GET` | `/api/audit` | Admin | Audit log |
 
-Enforcement is layered: server components call `requireRole(...)`, and every API route calls `requireApiUser(request, [roles])` — see `lib/roles.ts` and `lib/api.ts`.
+## Data and limitations
 
-## 🔌 API Reference
+- The seed contains demo user accounts plus junction and facility configuration only. Incidents and fleet records are empty until someone creates them in the app.
+- Without `TOMTOM_API_KEY`, traffic flow is simulated and every screen labels it as simulated.
+- The delay model trains on a documented synthetic dataset, not measured Bengaluru traffic. The model card states this. Replace `lib/ml/dataset.ts` to train on a real feed.
+- OSRM uses the public demo server and is rate limited. TomTom or a self-hosted OSRM instance can be used instead.
+- Nominatim and Overpass are public services with fair-use limits and require a descriptive User-Agent.
+- The copilot rate limit and the model cache are per process. Use a shared store for multi-instance deployments.
+- The digital twin reads a committed OpenStreetMap signal inventory, so it does not call Overpass at runtime.
+- `/twin` is viewable without an account because it exposes public city data only.
 
-All endpoints return JSON; mutating routes require a session (Better Auth cookie) and the listed roles.
-
-| Method | Endpoint | Roles | Purpose |
-| --- | --- | --- | --- |
-| `GET` | `/api/stats` | — | City KPIs: traffic flow, incidents, fleet, junctions, audit-24h |
-| `GET/POST` | `/api/incidents` | GET any · POST any signed-in | List (last 100) / report an incident (auto-geocoded) |
-| `GET/PATCH` | `/api/incidents/[id]` | staff | Fetch / dispatch / resolve an incident |
-| `GET` | `/api/junctions` | — | All signalised junctions |
-| `PATCH` | `/api/junctions` | admin, operator | Update signal mode, status, queue length |
-| `GET` | `/api/fleet` | — | Vehicles + fleet summary |
-| `PATCH` | `/api/fleet` | admin, service-staff | Vehicle status changes |
-| `GET` | `/api/routes/optimize` | — | Best path vs. shortest route (`?start=&end=&lat=&lon=`) |
-| `GET` | `/api/routes/facility-routes` | — | Nearest facilities ranked by drive time (`?lat=&lon=&kinds=`) |
-| `GET` | `/api/facilities/nearby` | — | Live OSM facilities + DB fallback by distance/bearing |
-| `GET` | `/api/traffic/live` | — | Current flow for a point (`?lat=&lon=`), TomTom or simulated |
-| `GET/PATCH` | `/api/users` | admin | List users with session counts / change a role |
-| `GET` | `/api/audit` | admin | Last 50 audit entries + 24h count |
-| `*` | `/api/auth/[...all]` | — | Better Auth handler (sign-in/up/out, sessions) |
-
-## 🧠 How the Prediction Works
-
-1. **Historical profile** — a 24-entry hourly congestion curve models Bangalore's morning (~9 am) and evening (~6:30 pm) peaks, linearly interpolated for smoothness (`lib/traffic-model.ts`).
-2. **Live blend** — the city flow index (`1 − currentSpeed/freeFlowSpeed`) is mixed 55% history / 45% live.
-3. **Modifiers** — signal mode (manual ×1.35, fixed ×1.18), junction status (offline ×1.9, degraded ×1.45), queue delay (~1.2 m/s discharge), and open incidents within 2.2 km (high +220 s, medium +110 s, low +45 s).
-4. **Graph search** — junctions are connected to their ≤ 3 nearest neighbours within 5.5 km via real OSRM road legs; Dijkstra minimises total predicted seconds, and the result is compared against the plain fastest route.
-
-## 🗄️ Database Schema
-
-Auto-created on boot (`lib/db/index.ts` DDL) and typed in `lib/db/schema.ts`:
-
-| Table | Purpose |
-| --- | --- |
-| `user`, `session`, `account`, `verification` | Better Auth tables (roles + ban fields on `user`) |
-| `incidents` | Traffic incidents with geo, severity, status, assignee |
-| `junctions` | Signalised junctions: mode, status, queue meters |
-| `vehicles` | Fleet: callsign, type, status, crew, odometer |
-| `facilities` | Curated hospitals / fire / police stations |
-| `audit_log` | Every privileged action (actor, role, action, detail) |
-
-## 📁 Project Structure
-
-```
-app/
-  page.tsx                 # Role-based redirect
-  sign-in/, sign-up/       # Auth screens
-  plan/                    # Public route planner + live conditions
-  traffic/                 # Operator dashboard + junction controls
-  respond/                 # Emergency routing + incident board
-  admin/                   # Overview, user access, audit log
-  api/                     # 12 route handlers (see API Reference)
-components/
-  auth-form.tsx            # Shared sign-in/up form
-  dashboard/               # 4 role dashboards + shell + UI primitives
-  map/urbanflow-map.tsx    # MapLibre map (markers, routes, alternatives)
-lib/
-  auth.ts, auth-client.ts  # Better Auth server + client
-  db/                      # Drizzle schema, pooled client, auto-DDL, seeding
-  traffic-model.ts         # Congestion prediction + graph/Dijkstra engine
-  services.ts              # TomTom/OSRM/Nominatim/Overpass integrations
-  api.ts, roles.ts         # API guards + audit writer, RBAC helpers
-  types.ts, serialize.ts   # Shared domain types and row mappers
-```
-
-## 🛠️ Scripts
+## Scripts
 
 | Command | Description |
 | --- | --- |
-| `pnpm dev` | Start the dev server on port 3000 |
+| `pnpm dev` | Start the development server |
 | `pnpm build` | Production build |
 | `pnpm start` | Run the production build |
+| `pnpm build:signals` | Refresh the OSM signal inventory |
 | `corepack pnpm exec tsc --noEmit` | Typecheck |
-
-## ☁️ Deploying to Vercel
-
-1. Push the repo and import it into Vercel.
-2. Set `DATABASE_URL` (or `DATABASE_URL_UNPOOLED`), `BETTER_AUTH_SECRET`, and optionally `TOMTOM_API_KEY`.
-3. `BETTER_AUTH_URL` / trusted origins are inferred from `VERCEL_URL` / `VERCEL_PROJECT_PRODUCTION_URL` automatically.
-4. Deploy — tables and demo data are created on first request.
-
-## ⚠️ Notes & Limitations
-
-- Demo passwords are public by design — change them or remove seeding before any real deployment.
-- The default Better Auth secret is a dev convenience only; always set `BETTER_AUTH_SECRET` in production.
-- OSRM uses the free public demo server (rate-limited); TomTom and self-hosted OSRM are drop-in upgrades.
-- Nominatim/Overpass public endpoints require a descriptive User-Agent and fair-use limits apply.

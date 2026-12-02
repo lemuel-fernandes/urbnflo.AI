@@ -36,6 +36,17 @@
   --color-card: var(--card);
   --color-foreground: var(--foreground);
   --color-background: var(--background);
+  --color-surface-2: var(--surface-2);
+  --color-brand: var(--brand);
+  --color-brand-strong: var(--brand-strong);
+  --color-brand-ink: var(--brand-ink);
+  --color-brand-em: var(--brand-em);
+  --color-info: var(--info);
+  --color-info-em: var(--info-em);
+  --color-warn: var(--warn);
+  --color-warm: var(--warm);
+  --color-danger: var(--danger);
+  --color-err: var(--err);
   --radius-sm: calc(var(--radius) * 0.6);
   --radius-md: calc(var(--radius) * 0.8);
   --radius-lg: var(--radius);
@@ -45,112 +56,108 @@
   --radius-4xl: calc(var(--radius) * 2.6);
 }
 
+/* ------------------------------------------------------------------ */
+/* Light theme (default)                                               */
+/* ------------------------------------------------------------------ */
 :root {
   color-scheme: light;
-  --background: oklch(1 0 0);
-  --foreground: oklch(0.145 0 0);
-  --card: oklch(1 0 0);
-  --card-foreground: oklch(0.145 0 0);
-  --popover: oklch(1 0 0);
-  --popover-foreground: oklch(0.145 0 0);
-  --primary: oklch(0.205 0 0);
-  --primary-foreground: oklch(0.985 0 0);
-  --secondary: oklch(0.97 0 0);
-  --secondary-foreground: oklch(0.205 0 0);
-  --muted: oklch(0.97 0 0);
-  --muted-foreground: oklch(0.556 0 0);
-  --accent: oklch(0.97 0 0);
-  --accent-foreground: oklch(0.205 0 0);
-  --destructive: oklch(0.577 0.245 27.325);
-  --border: oklch(0.922 0 0);
-  --input: oklch(0.922 0 0);
-  --ring: oklch(0.708 0 0);
-  --chart-1: oklch(0.87 0 0);
-  --chart-2: oklch(0.556 0 0);
-  --chart-3: oklch(0.439 0 0);
-  --chart-4: oklch(0.371 0 0);
-  --chart-5: oklch(0.269 0 0);
+  --background: #f5f8f7;
+  --foreground: #0c1a16;
+  --card: #ffffff;
+  --card-foreground: #0c1a16;
+  --popover: #ffffff;
+  --popover-foreground: #0c1a16;
+  --primary: #0fae7f;
+  --primary-foreground: #ffffff;
+  --secondary: #eef4f2;
+  --secondary-foreground: #0c1a16;
+  --muted: #eef4f2;
+  --muted-foreground: #5a7169;
+  --accent: #eef4f2;
+  --accent-foreground: #0c1a16;
+  --destructive: #dc2626;
+  --border: rgba(9, 30, 24, 0.12);
+  --input: rgba(9, 30, 24, 0.12);
+  --ring: #0fae7f;
+  --chart-1: #0fae7f;
+  --chart-2: #0284c7;
+  --chart-3: #d97706;
+  --chart-4: #dc2626;
+  --chart-5: #5a7169;
   --radius: 0.625rem;
-  --sidebar: oklch(0.985 0 0);
-  --sidebar-foreground: oklch(0.145 0 0);
-  --sidebar-primary: oklch(0.205 0 0);
-  --sidebar-primary-foreground: oklch(0.985 0 0);
-  --sidebar-accent: oklch(0.97 0 0);
-  --sidebar-accent-foreground: var(--accent-foreground);
-  --sidebar-border: var(--border);
-  --sidebar-ring: var(--ring);
+  --sidebar: #ffffff;
+  --sidebar-foreground: #0c1a16;
+  --sidebar-primary: #0fae7f;
+  --sidebar-primary-foreground: #ffffff;
+  --sidebar-accent: #eef4f2;
+  --sidebar-accent-foreground: #0c1a16;
+  --sidebar-border: rgba(9, 30, 24, 0.12);
+  --sidebar-ring: #0fae7f;
+  --surface-2: #eef4f2;
+  --brand: #0fae7f;
+  --brand-strong: #0c8a66;
+  --brand-ink: #ffffff;
+  --brand-em: #0b7d5d;
+  --info: #0284c7;
+  --info-em: #075985;
+  --warn: #b45309;
+  --warm: #d97706;
+  --danger: #dc2626;
+  --err: #b91c1c;
 }
 
+/* ------------------------------------------------------------------ */
+/* Dark theme — the original command-center look                       */
+/* ------------------------------------------------------------------ */
 .dark {
   color-scheme: dark;
-  --background: oklch(0.145 0 0);
-  --foreground: oklch(0.985 0 0);
-  --card: oklch(0.205 0 0);
-  --card-foreground: oklch(0.985 0 0);
-  --popover: oklch(0.205 0 0);
-  --popover-foreground: oklch(0.985 0 0);
-  --primary: oklch(0.985 0 0);
-  --primary-foreground: oklch(0.205 0 0);
-  --secondary: oklch(0.269 0 0);
-  --secondary-foreground: oklch(0.985 0 0);
-  --muted: oklch(0.269 0 0);
-  --muted-foreground: oklch(0.704 0.191 22.216);
-  --accent: oklch(0.269 0 0);
-  --accent-foreground: oklch(0.985 0 0);
-  --destructive: oklch(0.704 0.191 22.216);
-  --border: oklch(1 0 0 / 10%);
-  --input: oklch(1 0 0 / 15%);
-  --ring: oklch(0.556 0 0);
-  --chart-1: oklch(0.87 0 0);
-  --chart-2: oklch(0.556 0 0);
-  --chart-3: oklch(0.439 0 0);
-  --chart-4: oklch(0.371 0 0);
-  --chart-5: oklch(0.269 0 0);
-  --sidebar: oklch(0.205 0 0);
-  --sidebar-foreground: oklch(0.985 0 0);
-  --sidebar-primary: oklch(0.488 0.243 264.376);
-  --sidebar-primary-foreground: oklch(0.985 0 0);
-  --sidebar-accent: oklch(0.269 0 0);
-  --sidebar-accent-foreground: oklch(0.985 0 0);
-  --sidebar-border: oklch(1 0 0 / 10%);
-  --sidebar-ring: oklch(0.556 0 0);
+  --background: #090d12;
+  --foreground: #ecf2f7;
+  --card: #0e141b;
+  --card-foreground: #ecf2f7;
+  --popover: #0e141b;
+  --popover-foreground: #ecf2f7;
+  --primary: #42d6a0;
+  --primary-foreground: #07110e;
+  --secondary: #141c24;
+  --secondary-foreground: #ecf2f7;
+  --muted: #141c24;
+  --muted-foreground: #8ba3ad;
+  --accent: #141c24;
+  --accent-foreground: #ecf2f7;
+  --destructive: #fb5b55;
+  --border: rgba(255, 255, 255, 0.07);
+  --input: rgba(255, 255, 255, 0.09);
+  --ring: #42d6a0;
+  --chart-1: #42d6a0;
+  --chart-2: #38bdf8;
+  --chart-3: #f6b94c;
+  --chart-4: #fb5b55;
+  --chart-5: #8ba3ad;
+  --sidebar: #0b1016;
+  --sidebar-foreground: #ecf2f7;
+  --sidebar-primary: #42d6a0;
+  --sidebar-primary-foreground: #07110e;
+  --sidebar-accent: #141c24;
+  --sidebar-accent-foreground: #ecf2f7;
+  --sidebar-border: rgba(255, 255, 255, 0.07);
+  --sidebar-ring: #42d6a0;
+  --surface-2: #101c20;
+  --brand: #42d6a0;
+  --brand-strong: #66e0b3;
+  --brand-ink: #07110e;
+  --brand-em: #a8f2d3;
+  --info: #38bdf8;
+  --info-em: #a5e3ff;
+  --warn: #ffd98a;
+  --warm: #f6b94c;
+  --danger: #fb5b55;
+  --err: #ffaaa5;
 }
 
-@media (prefers-color-scheme: dark) {
-  :root:not(.light) {
-    color-scheme: dark;
-    --background: oklch(0.145 0 0);
-    --foreground: oklch(0.985 0 0);
-    --card: oklch(0.205 0 0);
-    --card-foreground: oklch(0.985 0 0);
-    --popover: oklch(0.205 0 0);
-    --popover-foreground: oklch(0.985 0 0);
-    --primary: oklch(0.985 0 0);
-    --primary-foreground: oklch(0.205 0 0);
-    --secondary: oklch(0.269 0 0);
-    --secondary-foreground: oklch(0.985 0 0);
-    --muted: oklch(0.269 0 0);
-    --muted-foreground: oklch(0.704 0.191 22.216);
-    --accent: oklch(0.269 0 0);
-    --accent-foreground: oklch(0.985 0 0);
-    --destructive: oklch(0.704 0.191 22.216);
-    --border: oklch(1 0 0 / 10%);
-    --input: oklch(1 0 0 / 15%);
-    --ring: oklch(0.556 0 0);
-    --chart-1: oklch(0.87 0 0);
-    --chart-2: oklch(0.556 0 0);
-    --chart-3: oklch(0.439 0 0);
-    --chart-4: oklch(0.371 0 0);
-    --chart-5: oklch(0.269 0 0);
-    --sidebar: oklch(0.205 0 0);
-    --sidebar-foreground: oklch(0.985 0 0);
-    --sidebar-primary: oklch(0.488 0.243 264.376);
-    --sidebar-primary-foreground: oklch(0.985 0 0);
-    --sidebar-accent: oklch(0.269 0 0);
-    --sidebar-accent-foreground: oklch(0.985 0 0);
-    --sidebar-border: oklch(1 0 0 / 10%);
-    --sidebar-ring: oklch(0.556 0 0);
-  }
+/* Explicit .light class wins over OS preference (theme toggle support). */
+:root.light {
+  color-scheme: light;
 }
 
 @layer base {
@@ -162,7 +169,7 @@
   }
 }
 
-/* --- UrbanFlow map markers + popups ------------------------------------- */
+/* --- UrbanFlow map markers + popups (theme-aware) ----------------------- */
 
 .urbanflow-map-marker {
   width: 14px;
@@ -182,37 +189,77 @@
 }
 
 .maplibregl-popup-content {
-  background: #0e141b !important;
-  color: #ecf2f7 !important;
-  border: 1px solid rgba(255, 255, 255, 0.08);
+  background: var(--card) !important;
+  color: var(--foreground) !important;
+  border: 1px solid var(--border);
   border-radius: 10px;
   font-size: 12px;
   padding: 8px 12px;
 }
 
 .maplibregl-popup-tip {
-  border-top-color: #0e141b !important;
-  border-bottom-color: #0e141b !important;
+  border-top-color: var(--card) !important;
+  border-bottom-color: var(--card) !important;
 }
 
 .maplibregl-ctrl-group {
-  background: #0e141b !important;
+  background: var(--card) !important;
 }
 
 .maplibregl-ctrl-group button + button {
-  border-top: 1px solid rgba(255, 255, 255, 0.08) !important;
+  border-top: 1px solid var(--border) !important;
 }
 
 .maplibregl-ctrl-group button .maplibregl-ctrl-icon {
-  filter: invert(1);
+  filter: invert(var(--map-ctrl-invert, 1));
+}
+
+.light .maplibregl-ctrl-group button .maplibregl-ctrl-icon {
+  filter: none;
 }
 
 .maplibregl-ctrl-attrib {
-  background: rgba(14, 20, 27, 0.8) !important;
-  color: rgba(255, 255, 255, 0.5) !important;
+  background: color-mix(in srgb, var(--card) 80%, transparent) !important;
+  color: var(--muted-foreground) !important;
   font-size: 10px;
 }
 
 .maplibregl-ctrl-attrib a {
-  color: rgba(255, 255, 255, 0.6) !important;
+  color: var(--muted-foreground) !important;
+}
+
+/* Rich facility popups: name + distance + tap-to-call button. */
+.uf-popup strong {
+  display: block;
+  padding-right: 12px;
+  line-height: 1.35;
+  color: var(--foreground);
+}
+.uf-sub {
+  margin-top: 4px;
+  font-size: 11px;
+  color: var(--muted-foreground);
+}
+.uf-call {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  margin-top: 6px;
+  padding: 3px 8px;
+  border-radius: 6px;
+  background: color-mix(in srgb, var(--brand) 18%, transparent);
+  color: var(--brand-em);
+  font-weight: 600;
+  font-size: 11px;
+  text-decoration: none;
+  transition: background 0.15s ease;
+}
+.uf-call:hover {
+  background: color-mix(in srgb, var(--brand) 32%, transparent);
+}
+.uf-none {
+  margin-top: 6px;
+  font-size: 10px;
+  color: var(--muted-foreground);
+  opacity: 0.7;
 }

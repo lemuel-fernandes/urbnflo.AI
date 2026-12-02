@@ -83,25 +83,25 @@ export function UserAccessManager({ userName, currentUserId }: { userName: strin
 
       <div className="grid grid-cols-2 gap-3 xl:grid-cols-4">
         {ROLES.map((role) => (
-          <div key={role} className="rounded-xl border border-white/[.07] bg-[#0e141b] p-4">
-            <div className="text-xs capitalize text-white/45">{role.replace('-', ' ')}s</div>
+          <div key={role} className="rounded-xl border border-border bg-card p-4">
+            <div className="text-xs capitalize text-foreground/45">{role.replace('-', ' ')}s</div>
             <div className="mt-3 text-2xl font-semibold">{byRole?.[role] ?? '—'}</div>
-            <div className="mt-1 text-[10px] text-white/35">Assigned accounts</div>
+            <div className="mt-1 text-[10px] text-foreground/35">Assigned accounts</div>
           </div>
         ))}
       </div>
 
-      <section className="mt-5 rounded-xl border border-white/[.07] bg-[#0e141b] p-4">
+      <section className="mt-5 rounded-xl border border-border bg-card p-4">
         <div className="flex items-center justify-between">
           <h2 className="flex items-center gap-2 text-sm font-semibold">
-            <Users size={15} className="text-[#42d6a0]" /> Accounts
+            <Users size={15} className="text-brand" /> Accounts
           </h2>
-          <span className="text-[10px] text-white/35">{users.length} total</span>
+          <span className="text-[10px] text-foreground/35">{users.length} total</span>
         </div>
         <div className="mt-3 overflow-x-auto">
           <table className="w-full min-w-[640px] text-left text-xs">
             <thead>
-              <tr className="text-[10px] uppercase tracking-wider text-white/30">
+              <tr className="text-[10px] uppercase tracking-wider text-foreground/30">
                 <th className="px-3 py-2 font-medium">Name</th>
                 <th className="px-3 py-2 font-medium">Email</th>
                 <th className="px-3 py-2 font-medium">Role</th>
@@ -111,12 +111,12 @@ export function UserAccessManager({ userName, currentUserId }: { userName: strin
             </thead>
             <tbody>
               {users.map((user) => (
-                <tr key={user.id} className="border-t border-white/[.05]">
+                <tr key={user.id} className="border-t border-border">
                   <td className="px-3 py-2.5">
                     {user.name}
-                    {user.id === currentUserId && <span className="ml-2 text-[10px] text-[#42d6a0]">(you)</span>}
+                    {user.id === currentUserId && <span className="ml-2 text-[10px] text-brand">(you)</span>}
                   </td>
-                  <td className="px-3 py-2.5 text-white/50">{user.email}</td>
+                  <td className="px-3 py-2.5 text-foreground/50">{user.email}</td>
                   <td className="px-3 py-2.5">
                     {user.id === currentUserId ? (
                       <StatusBadge value={user.role} />
@@ -124,7 +124,7 @@ export function UserAccessManager({ userName, currentUserId }: { userName: strin
                       <select
                         value={user.role}
                         onChange={(e) => void changeRole(user.id, e.target.value)}
-                        className="rounded-md border border-white/[.1] bg-white/[.03] px-2 py-1.5 text-[11px] text-white outline-none focus:border-[#42d6a0]"
+                        className="rounded-md border border-border bg-foreground/3 px-2 py-1.5 text-[11px] text-foreground outline-none focus:border-brand"
                       >
                         {ROLES.map((role) => (
                           <option key={role} value={role}>
@@ -134,13 +134,13 @@ export function UserAccessManager({ userName, currentUserId }: { userName: strin
                       </select>
                     )}
                   </td>
-                  <td className="px-3 py-2.5 text-white/50">{user.sessions}</td>
-                  <td className="px-3 py-2.5 text-white/50">{formatDate(user.createdAt)}</td>
+                  <td className="px-3 py-2.5 text-foreground/50">{user.sessions}</td>
+                  <td className="px-3 py-2.5 text-foreground/50">{formatDate(user.createdAt)}</td>
                 </tr>
               ))}
               {users.length === 0 && !loading && (
                 <tr>
-                  <td colSpan={5} className="px-3 py-6 text-center text-white/40">
+                  <td colSpan={5} className="px-3 py-6 text-center text-foreground/40">
                     No users found.
                   </td>
                 </tr>

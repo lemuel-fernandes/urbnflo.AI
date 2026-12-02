@@ -24,11 +24,11 @@ type OptimizePreview = {
 }
 
 const LEVEL_TONE: Record<string, string> = {
-  free: 'border-white/20 bg-white/5 text-white/60',
-  light: 'border-white/20 bg-white/5 text-white/60',
-  moderate: 'border-[#38bdf8]/40 bg-[#38bdf8]/10 text-[#a5e3ff]',
-  heavy: 'border-[#f6b94c]/40 bg-[#f6b94c]/10 text-[#ffd98a]',
-  severe: 'border-[#fb5b55]/40 bg-[#fb5b55]/10 text-[#ffaaa5]',
+  free: 'border-foreground/20 bg-foreground/5 text-foreground/60',
+  light: 'border-foreground/20 bg-foreground/5 text-foreground/60',
+  moderate: 'border-info/40 bg-info/10 text-info-em',
+  heavy: 'border-warm/40 bg-warm/10 text-warn',
+  severe: 'border-danger/40 bg-danger/10 text-err',
 }
 
 export function PublicLiveConditions({ userName }: { userName: string }) {
@@ -102,23 +102,23 @@ export function PublicLiveConditions({ userName }: { userName: string }) {
         />
       </div>
 
-      <section className="mt-5 rounded-xl border border-white/[.07] bg-[#0e141b] p-4">
+      <section className="mt-5 rounded-xl border border-border bg-card p-4">
         <h2 className="text-sm font-semibold">Predicted junction delays</h2>
-        <p className="mt-1 text-[10px] text-white/35">Historical hourly profile blended with the live flow feed.</p>
+        <p className="mt-1 text-[10px] text-foreground/35">Historical hourly profile blended with the live flow feed.</p>
         <div className="mt-3 grid gap-2 md:grid-cols-2">
-          {junctions.length === 0 && <p className="text-xs text-white/40">No predictions available yet.</p>}
+          {junctions.length === 0 && <p className="text-xs text-foreground/40">No predictions available yet.</p>}
           {junctions.map((j) => (
-            <div key={j.id} className="flex items-center justify-between gap-2 rounded-lg border border-white/[.06] bg-white/[.02] px-3 py-2.5">
+            <div key={j.id} className="flex items-center justify-between gap-2 rounded-lg border border-border bg-foreground/2 px-3 py-2.5">
               <div className="min-w-0">
                 <div className="flex items-center gap-2">
                   <span className="truncate text-xs font-medium">{j.name}</span>
                   <span className={`rounded-md border px-1.5 py-0.5 text-[9px] font-medium uppercase ${LEVEL_TONE[j.level] ?? LEVEL_TONE.free}`}>{j.level}</span>
                 </div>
-                <div className="mt-0.5 truncate text-[10px] text-white/35">{j.reason}</div>
+                <div className="mt-0.5 truncate text-[10px] text-foreground/35">{j.reason}</div>
               </div>
               <div className="shrink-0 text-right">
                 <div className="text-xs font-semibold">{j.delayMinutes} min</div>
-                <div className="text-[10px] text-white/35">{j.congestionIndex}% congested</div>
+                <div className="text-[10px] text-foreground/35">{j.congestionIndex}% congested</div>
               </div>
             </div>
           ))}
