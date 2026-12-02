@@ -33,6 +33,19 @@ The app has four role-based workspaces (public, traffic operator, emergency resp
 | City inventory | OpenStreetMap `highway=traffic_signals` (ODbL) |
 | Models | GBDT regression, TF-IDF plus logistic regression, DBSCAN, implemented locally |
 
+## Team and contributions
+
+UrbanFlow was built by a four-person team. Lemuel led the project and wrote the majority of the codebase; the rest of the work was divided across the other three members.
+
+| Member | Role | Main areas | Share of work |
+| --- | --- | --- | --- |
+| **Lemuel** | Project lead | Architecture, database schema and seeding, auth and roles, API routes, ML models, digital twin, TomTom/LLM integrations, Docker and deployment, review of all merged work | ~60% |
+| **Prem** | Team member | Traffic operator and admin dashboards, junction controls, fleet management, user-access and audit screens | ~15% |
+| **Nandini** | Team member | Public-facing side: route planning, live navigation, incident reporting, `/twin` and `/insights` front-end | ~15% |
+| **Chiranth** | Team member | Emergency responder workspace, facility routing, analytics presentation, testing and documentation | ~10% |
+
+Overall split: roughly **60%** to the project lead and **40%** shared across the other three members. The percentages are an indication of workload, not a claim of line counts; features overlap because everything was reviewed and integrated together.
+
 ## Run with Docker
 
 ```bash
@@ -54,6 +67,14 @@ The database is available at `postgresql://urbanflow:urbanflow@localhost:5432/ur
 
 Requirements: Node.js 20 or newer, pnpm, and PostgreSQL.
 
+No PostgreSQL installed? Start one inside the project instead:
+
+```bash
+corepack pnpm db:local    # PostgreSQL 17 on localhost:5432, data in .tmp/pgdata
+```
+
+Leave that running and use a second terminal for the app:
+
 ```bash
 corepack enable
 corepack pnpm install
@@ -61,6 +82,8 @@ cp .env.example .env.local
 # set DATABASE_URL in .env.local
 corepack pnpm dev
 ```
+
+On Windows, `corepack enable` may fail with `EPERM` when Node.js is under `C:\Program Files`. Prefix commands with `corepack` instead (`corepack pnpm install`, `corepack pnpm dev`) — no admin rights needed.
 
 The app creates tables and seeds accounts on startup. There is no migration step.
 
@@ -147,6 +170,7 @@ Server pages use `requireRole` from `lib/roles.ts`; API routes use `requireApiUs
 | Command | Description |
 | --- | --- |
 | `pnpm dev` | Start the development server |
+| `pnpm db:local` | Start a project-local PostgreSQL (no Docker or system install needed) |
 | `pnpm build` | Production build |
 | `pnpm start` | Run the production build |
 | `pnpm build:signals` | Refresh the OSM signal inventory |
